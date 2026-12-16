@@ -1,4 +1,4 @@
-"""근태 집계/정산/전자결재/급여집계 커스텀 API."""
+"""근태 집계/정산/전자결재/휴가/연장근무 커스텀 API."""
 
 import json
 import logging
@@ -84,14 +84,6 @@ class ConvertRequest(BaseModel):
     note: Optional[str] = ""
 
 
-class PayrollRequest(BaseModel):
-    run_name: Optional[str] = None
-    pay_cycle: str
-    period_start: date
-    period_end: date
-    confirmed_only: bool = True
-
-
 class PeriodRequest(BaseModel):
     period_start: date
     period_end: date
@@ -149,13 +141,9 @@ async def import_logs(data: ImportLogsRequest, db: AsyncSession = Depends(get_db
 async def reset_demo(db: AsyncSession = Depends(get_db)):
     """데모/검증용 트랜잭션 데이터를 초기화한다(마스터 데이터는 유지)."""
     from models.approvals import Approvals
-    from models.payroll_items import Payroll_items
-    from models.payroll_runs import Payroll_runs
 
     removed: Dict[str, int] = {}
     for label, model in (
-        ("payroll_items", Payroll_items),
-        ("payroll_runs", Payroll_runs),
         ("overtime_banks", Overtime_banks),
         ("approvals", Approvals),
         ("daily_attendances", Daily_attendances),
@@ -583,26 +571,7 @@ async def overtime_balance(emp_no: str, db: AsyncSession = Depends(get_db)):
     return {"emp_no": emp_no, "balance_minutes": minutes, "convertible_days": round(minutes / 480, 2)}
 
 
-# ------------------------------------------------------- 급여집계/대시보드
-@router.post("/payroll/calculate")
-async def payroll_calculate(data: PayrollRequest, db: AsyncSession = Depends(get_db)):
-    """지급주기별 급여를 집계한다."""
-    if data.period_end < data.period_start:
-        raise HTTPException(status_code=400, detail="종료일이 시작일보다 앞설 수 없습니다.")
-    engine = AttendanceEngine(db)
-    label = {"weekly": "주급", "biweekly": "2주급", "monthly": "월급"}.get(data.pay_cycle, data.pay_cycle)
-    run_name = data.run_name or f"{label} {data.period_start.isoformat()}~{data.period_end.isoformat()}"
-    try:
-        return await engine.calculate_payroll(
-            run_name, data.pay_cycle, data.period_start, data.period_end, data.confirmed_only
-        )
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:  # noqa: BLE001
-        logger.error(f"급여 집계 오류: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"급여 집계 실패: {e}")
-
-
+# ----------------------------------------------------------- 대시보드
 @router.post("/dashboard")
 async def dashboard(data: PeriodRequest, db: AsyncSession = Depends(get_db)):
     """팀별/직원별 근태 대시보드 데이터를 반환한다."""

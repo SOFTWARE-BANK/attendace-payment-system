@@ -22,9 +22,6 @@ from services.auth import initialize_admin_user
 
 def setup_logging():
     """Configure the logging system."""
-    if os.environ.get("IS_LAMBDA") == "true":
-        return
-
     # Create the logs directory
     log_dir = "logs"
     os.makedirs(log_dir, exist_ok=True)
@@ -81,9 +78,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="FastAPI Modular Template",
-    description="A best-practice FastAPI template with modular architecture",
-    version="1.0.0",
+    title="TimeLedger API",
+    description="Asistencia, aprobaciones, vacaciones y banco de horas extra.",
+    version="0.1.0",
     lifespan=lifespan,
 )
 
@@ -189,7 +186,7 @@ async def general_exception_handler(request: Request, exc: Exception):
 
 @app.get("/")
 def root():
-    return {"message": "FastAPI Modular Template is running"}
+    return {"message": "TimeLedger API"}
 
 
 @app.get("/health")

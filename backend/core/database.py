@@ -14,7 +14,6 @@ from sqlalchemy import DDL, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
-from sqlalchemy.pool import NullPool
 
 logger = logging.getLogger(__name__)
 
@@ -133,43 +132,14 @@ class DatabaseManager:
             database_url = self._normalize_async_database_url(settings.database_url)
 
             logger.info("Creating async database engine...")
-            # Configure engine based on environment (Lambda vs non-Lambda)
             engine_kwargs = {
                 "echo": settings.debug,
+                "pool_pre_ping": True,  # Verificar conexiones antes de usarlas
+                "pool_size": 10,
+                "max_overflow": 20,
+                "pool_recycle": 3600,
+                "pool_timeout": 30,
             }
-
-            # Check if we're in a Lambda environment using the template's existing flag.
-            is_lambda = os.environ.get("IS_LAMBDA", "").lower() in ("true", "1", "yes")
-
-            if is_lambda:
-                if os.environ.get("DB_DISABLE_POOL", "").lower() in ("true", "1", "yes"):
-                    # Escape hatch: revert to a fresh connection per request. Use this if
-                    # asyncpg raises "cannot switch to state" / event-loop binding errors
-                    # under pooling; no code change or redeploy is needed, only the env var.
-                    engine_kwargs["poolclass"] = NullPool
-                    logger.info("Using NullPool for Lambda environment (DB_DISABLE_POOL set)")
-                else:
-                    # A warm Lambda container serves one request at a time and is reused
-                    # across invocations. Keeping a tiny pool lets connections survive
-                    # between invocations, removing the per-request TCP+TLS+auth handshake
-                    # to a remote Postgres - the dominant fixed cost on every API call.
-                    # pool_pre_ping transparently discards stale or cross-event-loop
-                    # connections (issuing a fresh one) instead of failing the request,
-                    # and pool_recycle drops connections idle past the recycle window
-                    # (kept < typical serverless Postgres idle timeout).
-                    engine_kwargs["pool_pre_ping"] = True
-                    engine_kwargs["pool_size"] = int(os.environ.get("DB_POOL_SIZE", "1"))
-                    engine_kwargs["max_overflow"] = int(os.environ.get("DB_MAX_OVERFLOW", "2"))
-                    engine_kwargs["pool_recycle"] = int(os.environ.get("DB_POOL_RECYCLE", "280"))
-                    logger.info("Using pooled connections for Lambda environment (reuse across warm invocations)")
-            else:
-                # Non-Lambda: Use QueuePool with connection pooling
-                engine_kwargs["pool_pre_ping"] = True  # Verify connections before using them
-                engine_kwargs["pool_size"] = 10  # Connection pool size
-                engine_kwargs["max_overflow"] = 20  # Maximum overflow connections
-                engine_kwargs["pool_recycle"] = 3600  # Connection recycle time (1 hour)
-                engine_kwargs["pool_timeout"] = 30  # Connection acquisition timeout (30 seconds)
-                logger.info("Using QueuePool with connection pooling for non-Lambda environment")
 
             # Transaction-mode poolers (e.g. PgBouncer, Neon/Supabase pooler endpoints)
             # multiplex many clients over few server connections and cannot keep
@@ -193,11 +163,7 @@ class DatabaseManager:
             raise
 
     async def close_db(self):
-        """Close database connection and dispose engine
-
-        In Lambda environments, this ensures connections are cleanly closed
-        before container freeze/reuse, avoiding "server closed the connection unexpectedly" errors.
-        """
+        """Close database connection and dispose engine."""
         if not self.engine:
             return  # Already closed
 
@@ -532,12 +498,12 @@ class DatabaseManager:
         return sql
 
     async def ensure_initialized(self):
-        """Ensure database is initialized - used for lazy loading in Lambda environments"""
+        """Ensure database is initialized - used for lazy loading"""
         # Quick check without lock (double-checked locking pattern)
         if self.async_session_maker is not None:
             return
 
-        # Use lock to prevent concurrent initialization attempts in the same Lambda execution environment
+        # Use lock to prevent concurrent initialization attempts in the same process
         async with self._init_lock:
             # Double-check after acquiring lock (another request might have initialized it while we waited)
             if self.async_session_maker is not None:
@@ -568,7 +534,7 @@ async def get_db() -> AsyncSession:
     start_time = time.time()
     logger.debug("[DB_OP] Starting get_db session creation")
 
-    # Lazy initialization for Lambda environments where lifespan may not trigger
+    # Lazy initialization in case the lifespan did not run (e.g. some test setups)
     if not db_manager.async_session_maker:
         logger.warning("Database session maker not available, attempting lazy initialization...")
         try:

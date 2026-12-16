@@ -2,6 +2,7 @@
 
 Hikvision 얼굴인식 단말기의 원시 출입기록(access_logs)에서 일자별 출근/퇴근 시간을
 자동 추출하고, 지각/조퇴/연장/휴일/야간 시간을 계산하여 daily_attendances에 정산한다.
+(급여 계산은 이 엔진의 책임이 아니다. specs/backlog.md 참조)
 """
 
 import json
@@ -12,7 +13,6 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy import select
 
 from models.access_logs import Access_logs
-from models.attendance_reasons import Attendance_reasons
 from models.daily_attendances import Daily_attendances
 from models.employees import Employees
 from models.leave_requests import Leave_requests
@@ -23,7 +23,6 @@ logger = logging.getLogger(__name__)
 
 NIGHT_START = 22  # 야간근무 시작 (22시)
 NIGHT_END = 6  # 야간근무 종료 (06시)
-DEFAULT_HOLIDAY_PREMIUM = 1.5
 
 
 def parse_hhmm(value: Optional[str], fallback: str) -> time:
@@ -86,7 +85,7 @@ def night_minutes_between(start: datetime, end: datetime) -> int:
 
 
 class AttendanceEngine:
-    """근태 정산 및 급여 집계 계산 엔진."""
+    """근태 정산 및 연장근무(Extra) 뱅크 계산 엔진."""
 
     def __init__(self, db):
         self.db = db
@@ -100,10 +99,6 @@ class AttendanceEngine:
         if emp_nos:
             mapping = {k: v for k, v in mapping.items() if k in emp_nos}
         return mapping
-
-    async def load_reasons(self) -> Dict[str, Attendance_reasons]:
-        result = await self.db.execute(select(Attendance_reasons))
-        return {row.code: row for row in result.scalars().all()}
 
     # -------------------------------------------------------- 출퇴근 자동추출
     async def extract_pairs(self, work_date: date) -> Dict[str, Dict[str, Any]]:
@@ -446,182 +441,6 @@ class AttendanceEngine:
             "offset_minutes": record.offset_minutes,
             "used_minutes": use,
             "balance_after": balance - use,
-        }
-
-    # ------------------------------------------------------------ 급여 집계
-    async def calculate_payroll(
-        self,
-        run_name: str,
-        pay_cycle: str,
-        period_start: date,
-        period_end: date,
-        confirmed_only: bool = True,
-    ) -> Dict[str, Any]:
-        """지급주기별 근태 데이터를 집계하여 급여 항목을 계산한다."""
-        employees = await self.load_employees()
-        targets = {k: v for k, v in employees.items() if (v.pay_cycle or "monthly") == pay_cycle}
-        if not targets:
-            raise ValueError(f"{pay_cycle} 지급주기에 해당하는 직원이 없습니다.")
-
-        stmt = (
-            select(Daily_attendances)
-            .where(Daily_attendances.work_date >= period_start)
-            .where(Daily_attendances.work_date <= period_end)
-        )
-        result = await self.db.execute(stmt)
-        records = [r for r in result.scalars().all() if r.emp_no in targets]
-        if confirmed_only:
-            records = [r for r in records if r.confirm_status == "ceo_approved"]
-
-        reasons = await self.load_reasons()
-        buckets: Dict[str, Dict[str, Any]] = {}
-        for record in records:
-            b = buckets.setdefault(
-                record.emp_no,
-                {
-                    "regular_minutes": 0,
-                    "overtime_minutes": 0,
-                    "holiday_minutes": 0,
-                    "night_minutes": 0,
-                    "late_minutes": 0,
-                    "offset_minutes": 0,
-                    "absent_days": 0.0,
-                    "leave_days": 0.0,
-                    "work_days": 0,
-                    "confirmed_days": 0,
-                },
-            )
-            scheduled = record.scheduled_minutes or 0
-            worked = record.work_minutes or 0
-            overtime = record.overtime_minutes or 0
-            holiday = record.holiday_minutes or 0
-            b["regular_minutes"] += max(min(worked, scheduled) - holiday, 0) if scheduled else 0
-            b["overtime_minutes"] += overtime
-            b["holiday_minutes"] += holiday
-            b["night_minutes"] += record.night_minutes or 0
-            b["late_minutes"] += record.late_minutes or 0
-            b["offset_minutes"] += record.offset_minutes or 0
-            if record.status == "absent":
-                b["absent_days"] += 1
-            if record.status == "leave":
-                b["leave_days"] += 1
-            if worked > 0:
-                b["work_days"] += 1
-            if record.confirm_status == "ceo_approved":
-                b["confirmed_days"] += 1
-
-        from models.payroll_items import Payroll_items
-        from models.payroll_runs import Payroll_runs
-
-        run = Payroll_runs(
-            run_name=run_name,
-            pay_cycle=pay_cycle,
-            period_start=period_start,
-            period_end=period_end,
-            status="calculated",
-            employee_count=len(buckets),
-            total_amount=0,
-            confirmed_only=confirmed_only,
-            calculated_at=as_utc(datetime.now()),
-            note=f"{period_start.isoformat()} ~ {period_end.isoformat()} 확정근태 집계",
-        )
-        self.db.add(run)
-        await self.db.commit()
-        run_id = run.id
-
-        holiday_rate = DEFAULT_HOLIDAY_PREMIUM
-        total_amount = 0.0
-        items_payload: List[Dict[str, Any]] = []
-
-        for emp_no, b in buckets.items():
-            employee = targets[emp_no]
-            hourly = float(employee.hourly_rate or 0)
-            if hourly <= 0:
-                monthly = float(employee.monthly_salary or 0)
-                hourly = round(monthly / 209, 2) if monthly else 0.0
-
-            regular_hours = b["regular_minutes"] / 60
-            overtime_hours = b["overtime_minutes"] / 60
-            holiday_hours = b["holiday_minutes"] / 60
-            night_hours = b["night_minutes"] / 60
-
-            if (employee.pay_type or "hourly") == "monthly":
-                divisor = {"weekly": 4.345, "biweekly": 2.172, "monthly": 1.0}.get(pay_cycle, 1.0)
-                base_pay = round(float(employee.monthly_salary or 0) / divisor, 0)
-            else:
-                base_pay = round(regular_hours * hourly, 0)
-
-            overtime_pay = round(overtime_hours * hourly * 1.5, 0)
-            holiday_pay = round(holiday_hours * hourly * holiday_rate, 0)
-            night_pay = round(night_hours * hourly * 0.5, 0)
-
-            late_reason = reasons.get("LATE_TRAFFIC")
-            deduct_rate = float(late_reason.deduct_rate) if late_reason and late_reason.deduct_rate is not None else 1.0
-            gross_late = b["late_minutes"] / 60 * hourly * deduct_rate
-            offset_credit = round(min(b["offset_minutes"], b["late_minutes"]) / 60 * hourly * deduct_rate, 0)
-            late_deduction = round(max(gross_late - offset_credit, 0), 0)
-            absent_deduction = round(b["absent_days"] * 8 * hourly, 0)
-
-            gross_pay = base_pay + overtime_pay + holiday_pay + night_pay
-            net_pay = round(gross_pay - late_deduction - absent_deduction, 0)
-            total_amount += net_pay
-
-            item = Payroll_items(
-                payroll_run_id=run_id,
-                emp_no=emp_no,
-                employee_name=employee.name,
-                department=employee.department,
-                pay_cycle=pay_cycle,
-                period_start=period_start,
-                period_end=period_end,
-                regular_minutes=b["regular_minutes"],
-                overtime_minutes=b["overtime_minutes"],
-                holiday_minutes=b["holiday_minutes"],
-                night_minutes=b["night_minutes"],
-                late_minutes=b["late_minutes"],
-                offset_minutes=b["offset_minutes"],
-                absent_days=b["absent_days"],
-                leave_days=b["leave_days"],
-                work_days=b["work_days"],
-                confirmed_days=b["confirmed_days"],
-                base_pay=base_pay,
-                overtime_pay=overtime_pay,
-                holiday_pay=holiday_pay,
-                night_pay=night_pay,
-                late_deduction=late_deduction,
-                offset_credit=offset_credit,
-                absent_deduction=absent_deduction,
-                gross_pay=gross_pay,
-                net_pay=net_pay,
-            )
-            self.db.add(item)
-            items_payload.append(
-                {
-                    "emp_no": emp_no,
-                    "employee_name": employee.name,
-                    "department": employee.department,
-                    "net_pay": net_pay,
-                    "gross_pay": gross_pay,
-                    "late_deduction": late_deduction,
-                    "offset_credit": offset_credit,
-                }
-            )
-
-        run_obj = await self.db.get(Payroll_runs, run_id)
-        if run_obj is not None:
-            run_obj.total_amount = round(total_amount, 0)
-        await self.db.commit()
-
-        return {
-            "payroll_run_id": run_id,
-            "run_name": run_name,
-            "pay_cycle": pay_cycle,
-            "period_start": period_start.isoformat(),
-            "period_end": period_end.isoformat(),
-            "employee_count": len(buckets),
-            "total_amount": round(total_amount, 0),
-            "records_used": len(records),
-            "items": items_payload,
         }
 
     # ------------------------------------------------------------- 대시보드

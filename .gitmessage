@@ -1,0 +1,10 @@
+# <tipo>(<alcance>): <descripción corta en minúsculas, máx. 72>
+#
+# <cuerpo opcional: qué y por qué>
+#
+# Refs: ATT-123
+# Req: R-ASI-3
+# BREAKING CHANGE: <solo si rompe el contrato del API>
+#
+# Tipos: feat fix test docs refactor perf build ci chore revert spec
+# Activar con: git config commit.template .gitmessage

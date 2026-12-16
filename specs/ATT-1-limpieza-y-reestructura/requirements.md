@@ -28,8 +28,9 @@ El proyecto se generó sin requerimientos, casos de uso ni supervisión técnica
 - Escribir una nómina nueva.
 
 ## Criterios de aceptación
-- [x] Sin referencias a Stripe, IA, almacenamiento, Lambda, blog ni nómina en el código (`grep`).
+- [x] Sin referencias a Stripe, IA, almacenamiento, Lambda, blog ni nómina en el código ni en los textos de la interfaz (`grep`). Excepción deliberada: los campos de datos heredados `pay_type`, `pay_cycle`, `pay_effect`, `hourly_rate`, `monthly_salary` y sus etiquetas de formulario (`Salario`, `Ciclo de pago`), que se conservan hasta B-10.
 - [x] `frontend`: `pnpm lint`, `tsc --noEmit` y `pnpm build` en verde.
 - [ ] `backend`: arranca y `/docs` responde — **no verificado** (no había Python; ver `design.md` §Verificación).
 - [x] `git status` muestra solo eliminaciones, movimientos y archivos de documentación/flujo nuevos, más las ediciones listadas en `design.md`.
+- [x] Revisión con el agente `revisor-frio`: sin bloqueos; sus observaciones se atendieron en el commit de seguimiento.
 - [ ] Revisión humana de la lista de eliminados.

@@ -56,6 +56,7 @@ Las tareas `B-xx` son candidatas; al tomarlas reciben un número `ATT-n`, su cla
 | H-12 | Vacaciones | Una solicitud entre dos años se descuenta toda del año inicial | Saldo de año incorrecto | R-VAC-12 |
 | H-13 | Horas extra | La conversión no vuelve a validar el saldo al aprobarse | Saldo negativo posible si se compensa en medio | R-HEX-11 |
 | H-14 | Seguridad | CORS: `allow_origin_regex=".*"` con `allow_credentials=True` | Cualquier sitio puede llamar a la API con las credenciales del navegador | R-ACC-7 |
+| H-16 | Seguridad | `routers/auth.py` construye la URL de callback con la cabecera `mgx-external-domain` (y `x-forwarded-host`), que el cliente puede falsificar | Redirección de inicio de sesión hacia un host ajeno | R-ACC-1 |
 | H-15 | Configuración | Mezcla de banderas `MGX_IGNORE_*` y variables sin documentar en los servicios | Comportamiento de arranque difícil de predecir | — |
 
 ## 4. Preguntas abiertas para el responsable

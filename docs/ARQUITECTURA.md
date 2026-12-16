@@ -92,6 +92,7 @@ Está priorizada en [`specs/backlog.md`](../specs/backlog.md). Las más importan
 - **CRUD genérico duplicado.** Nueve routers y nueve servicios de ~300–400 líneas casi idénticos, expuestos sin autenticación en `/api/v1/entities/*`.
 - **Acoplamiento a una plataforma.** El frontend usa `@metagptx/web-sdk` y el login depende de un proveedor OIDC externo.
 - **Textos de dominio en coreano** en comentarios, mensajes de error y datos de ejemplo.
+- **CORS abierto:** acepta cualquier origen con credenciales (H-14).
 - **Herramientas de demostración sin protección** (`reset_demo`, `seed_demo_logs`) en la API de producción.
 
 ## 8. Cómo se verificó esta documentación

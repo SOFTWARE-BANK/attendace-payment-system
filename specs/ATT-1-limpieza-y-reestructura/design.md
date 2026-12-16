@@ -72,6 +72,9 @@ Ver `docs/ARQUITECTURA.md` §3 y `docs/FLUJO_DE_DESARROLLO.md` §2. `app/backend
 ## Plan de reversa
 La rama parte de `main` sin cambios. Para volver: `git switch main`. Para recuperar un archivo eliminado: `git show main:<ruta-vieja>`. Nada se empujó a ningún remoto.
 
+## Plan de reversa del PR (adición)
+Si alguna base PostgreSQL ya tenía `alembic_version` apuntando a las migraciones retiradas, `alembic upgrade` fallará: en ese caso, limpiar la fila de `alembic_version` o recrear la base (B-08 genera la migración base nueva). Con SQLite y `create_all` no hay efecto.
+
 ## Riesgos
 - Un import roto en el backend no se detectaría hasta arrancarlo → mitigado por `grep` de referencias; primer paso de ATT-2.
 - La pantalla de Nómina podía tener valor de demostración → recuperable desde `main`.

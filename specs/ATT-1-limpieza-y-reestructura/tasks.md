@@ -13,7 +13,7 @@ ATT-1 es una limpieza: no agrega comportamiento, por lo que no tiene pruebas roj
 - [x] **T9** Línea base SDD: `specs/00-linea-base/*`
 - [x] **T10** `specs/backlog.md` con hallazgos, pendientes y preguntas
 - [x] **T11** `README.md` nuevo y `frontend/README.md`
-- [ ] **T12** Arrancar el backend y abrir `/docs` — **pendiente: instalar Python 3.11+** (primera tarea de ATT-2)
+- [ ] **T12** Arrancar el backend y abrir `/docs` — **pendiente: instalar Python 3.11+** (primera tarea de ATT-2). Al arrancar, confirmar en el log que se incluyen los 12 routers (`access_logs`, `approvals`, `attendance`, `attendance_reasons`, `auth`, `daily_attendances`, `employees`, `health`, `leave_balances`, `leave_requests`, `overtime_banks`, `weekend_work_requests`) y que no aparece `Failed to import module`: `main.py` solo registra un aviso si un router no importa
 - [ ] **T13** Revisión humana de la lista de eliminados y del README
-- [ ] **T14** Pasar por el agente `revisor-frio`
+- [x] **T14** Pasar por el agente `revisor-frio` (sin bloqueos; textos de nómina en la interfaz corregidos)
 - [ ] **T15** Commits en la rama `chore/ATT-1-limpieza-y-reestructura` y PR a `main` con la plantilla

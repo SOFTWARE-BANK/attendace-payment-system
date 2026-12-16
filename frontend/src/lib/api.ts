@@ -218,48 +218,6 @@ export interface OvertimeBank {
   note?: string;
 }
 
-export interface PayrollRun {
-  id: number;
-  run_name: string;
-  pay_cycle: string;
-  period_start: string;
-  period_end: string;
-  status?: string;
-  employee_count?: number;
-  total_amount?: number;
-  confirmed_only?: boolean;
-  calculated_at?: string;
-  note?: string;
-}
-
-export interface PayrollItem {
-  id: number;
-  payroll_run_id: number;
-  emp_no: string;
-  employee_name?: string;
-  department?: string;
-  pay_cycle?: string;
-  regular_minutes?: number;
-  overtime_minutes?: number;
-  holiday_minutes?: number;
-  night_minutes?: number;
-  late_minutes?: number;
-  offset_minutes?: number;
-  absent_days?: number;
-  leave_days?: number;
-  work_days?: number;
-  confirmed_days?: number;
-  base_pay?: number;
-  overtime_pay?: number;
-  holiday_pay?: number;
-  night_pay?: number;
-  late_deduction?: number;
-  offset_credit?: number;
-  absent_deduction?: number;
-  gross_pay?: number;
-  net_pay?: number;
-}
-
 export interface DashboardData {
   period_start: string;
   period_end: string;

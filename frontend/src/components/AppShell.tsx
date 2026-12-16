@@ -8,7 +8,6 @@ import {
   ScanFace,
   Settings2,
   Timer,
-  Wallet,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useSession } from '@/hooks/useSession';
@@ -23,7 +22,6 @@ const NAV: Array<{ to: string; key: TransKey; icon: typeof LayoutDashboard }> = 
   { to: '/approvals', key: 'nav.approvals', icon: FileCheck2 },
   { to: '/leave', key: 'nav.leave', icon: Plane },
   { to: '/overtime', key: 'nav.overtime', icon: Timer },
-  { to: '/payroll', key: 'nav.payroll', icon: Wallet },
   { to: '/settings', key: 'nav.settings', icon: Settings2 },
 ];
 

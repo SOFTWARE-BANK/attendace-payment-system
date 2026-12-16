@@ -5,6 +5,11 @@
 
 # Python
 __pycache__/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
 *.py[cod]
 *.pyo
 .venv/
@@ -15,17 +20,21 @@ venv/
 *.db
 *.sqlite
 *.sqlite3
-app/backend/logs/*
-!app/backend/logs/.gitkeep
+backend/logs/*
+!backend/logs/.gitkeep
 
 # JavaScript dependencies and build output
 **/node_modules/
-app/frontend/dist/
-app/frontend/.vite/
+frontend/dist/
+frontend/.vite/
 
 # Package-manager artifacts generated accidentally
-app/backend/package-lock.json
-app/frontend/package-lock.json
+backend/package-lock.json
+frontend/package-lock.json
+
+# Claude Code (local)
+.claude/settings.local.json
+CLAUDE.local.md
 
 # Editor and OS files
 .vscode/

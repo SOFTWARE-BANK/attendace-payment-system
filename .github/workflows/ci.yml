@@ -1,0 +1,126 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TIPOS: "feat|fix|test|docs|refactor|perf|build|ci|chore|revert|spec"
+
+jobs:
+  pr-metadata:
+    name: Título, commits y metadatos del PR
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Título del PR con formato de commit
+        env:
+          TITULO: ${{ github.event.pull_request.title }}
+        run: |
+          if ! printf '%s' "$TITULO" | grep -Eq "^(${TIPOS})(\([a-z0-9_-]+\))?!?: .{3,72}$"; then
+            echo "::error::El título debe ser: tipo(alcance): descripción (máx. 72). Recibido: $TITULO"
+            exit 1
+          fi
+      - name: Commits de la rama con formato de commit
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          fallo=0
+          while IFS= read -r linea; do
+            if ! printf '%s' "$linea" | grep -Eq "^(${TIPOS})(\([a-z0-9_-]+\))?!?: .{3,72}$"; then
+              echo "::error::Commit con formato incorrecto: $linea"
+              fallo=1
+            fi
+          done < <(git log --no-merges --format=%s "$BASE..$HEAD")
+          exit $fallo
+      - name: Nombre de la rama
+        env:
+          RAMA: ${{ github.event.pull_request.head.ref }}
+        run: |
+          if ! printf '%s' "$RAMA" | grep -Eq '^(feat|fix|test|refactor|docs|chore|hotfix)/ATT-[0-9]+-[a-z0-9-]+$'; then
+            echo "::error::La rama debe ser tipo/ATT-123-resumen-con-guiones. Recibido: $RAMA"
+            exit 1
+          fi
+      - name: Metadatos del PR (Tarea, Spec, Clase)
+        env:
+          CUERPO: ${{ github.event.pull_request.body }}
+        run: |
+          fallo=0
+          printf '%s' "$CUERPO" | grep -Eq '^Tarea: *ATT-[0-9]+' || { echo "::error::Falta 'Tarea: ATT-<n>' en el PR"; fallo=1; }
+          printf '%s' "$CUERPO" | grep -Eq '^Spec: *[^ ]' || { echo "::error::Falta 'Spec:' en el PR"; fallo=1; }
+          clase=$(printf '%s' "$CUERPO" | grep -E '^Clase: *(Menor|Bajo|Alto) *(<!--.*)?$' | head -n1 || true)
+          [ -n "$clase" ] || { echo "::error::Falta 'Clase:' con un solo valor: Menor, Bajo o Alto"; fallo=1; }
+          if printf '%s' "$clase" | grep -q 'Alto'; then
+            printf '%s' "$CUERPO" | grep -Eq '^\*\*Plan de reversa:\*\* *[^ <]' || { echo "::error::Clase Alto exige plan de reversa"; fallo=1; }
+          fi
+          exit $fallo
+
+  backend:
+    name: Backend (estilo y pruebas)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+      - name: Estilo (informativo hasta cerrar ATT-2)
+        # El código heredado aún no pasa ruff. ATT-2 lo limpia; entonces se quita continue-on-error.
+        continue-on-error: true
+        run: ruff check . && ruff format --check .
+      - name: Pruebas
+        # Código 5 = no se encontraron pruebas. Se tolera solo hasta que exista la primera (ATT-2).
+        run: pytest -q || [ $? -eq 5 ]
+      - name: Dependencias vulnerables
+        run: pip-audit -r requirements.txt
+
+  frontend:
+    name: Frontend (lint, tipos y build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm exec tsc -p tsconfig.app.json --noEmit
+      - run: pnpm build
+
+  secretos:
+    name: Secretos
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

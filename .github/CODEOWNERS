@@ -1,0 +1,9 @@
+# El último patrón que coincide es el que manda.
+# Por ahora una sola persona es dueña de todo; separar por carpeta cuando haya más gente.
+*                              @xChrisxY
+/backend/                      @xChrisxY
+/frontend/                     @xChrisxY
+/docs/FLUJO_DE_DESARROLLO.md   @xChrisxY
+/.github/                      @xChrisxY
+/CLAUDE.md                     @xChrisxY
+/.claude/                      @xChrisxY

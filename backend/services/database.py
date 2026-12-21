@@ -18,11 +18,11 @@ async def check_database_health() -> bool:
 
         async with db_manager.async_session_maker() as session:
             await session.execute(text("SELECT 1"))
-            logger.debug(f"[DB_OP] Database health check completed in {time.time() - start_time:.4f}s - healthy: True")
+            logger.debug("[DB_OP] Salud de la base: correcta (%.4fs)", time.time() - start_time)
             return True
     except Exception as e:
         logger.error(f"Database health check failed: {e}")
-        logger.debug(f"[DB_OP] Database health check failed in {time.time() - start_time:.4f}s - healthy: False")
+        logger.debug("[DB_OP] Salud de la base: falla (%.4fs)", time.time() - start_time)
         return False
 
 

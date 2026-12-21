@@ -49,7 +49,7 @@ class Settings(BaseSettings):
     version: str = "1.0.0"
 
     # Server
-    host: str = "0.0.0.0"
+    host: str = "0.0.0.0"  # noqa: S104 - HOST en .env; en desarrollo usar 127.0.0.1
     port: int = 8000
 
     # Base de datos (ATT-3): campo declarado, se valida con validate_database_url
@@ -58,7 +58,7 @@ class Settings(BaseSettings):
     @property
     def backend_url(self) -> str:
         """URL local del backend (host y puerto configurados)."""
-        display_host = "127.0.0.1" if self.host == "0.0.0.0" else self.host
+        display_host = "127.0.0.1" if self.host == "0.0.0.0" else self.host  # noqa: S104
         return os.environ.get("PYTHON_BACKEND_URL", f"http://{display_host}:{self.port}")
 
     # MODULE_CONFIG_START

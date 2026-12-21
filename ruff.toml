@@ -7,6 +7,8 @@ ignore = ["S101"]  # assert permitido (pruebas)
 
 [lint.per-file-ignores]
 "**/tests/**" = ["S"]
+# Migraciones generadas por Alembic: los nombres de índices hacen líneas largas
+"**/alembic/versions/**" = ["E501"]
 
 [lint.flake8-bugbear]
 # Depends/Query de FastAPI son el patrón recomendado en parámetros por omisión

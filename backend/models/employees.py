@@ -1,5 +1,6 @@
-from core.database import Base
 from datetime import datetime
+
+from core.database import Base
 from sqlalchemy import Boolean, Column, Date, DateTime, Integer, String
 
 

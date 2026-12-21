@@ -1,15 +1,12 @@
 import json
 import logging
-from typing import List, Optional
-
-from datetime import datetime, date
-
-from fastapi import APIRouter, Body, Depends, HTTPException, Query
-from pydantic import BaseModel
-from sqlalchemy.ext.asyncio import AsyncSession
+from datetime import date, datetime
 
 from core.database import get_db
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
 from services.employees import EmployeesService
+from sqlalchemy.ext.asyncio import AsyncSession
 
 # Set up logging
 logger = logging.getLogger(__name__)
@@ -20,6 +17,7 @@ router = APIRouter(prefix="/api/v1/entities/employees", tags=["employees"])
 # ---------- Pydantic Schemas ----------
 class EmployeesData(BaseModel):
     """Entity data schema (for create/update)"""
+
     emp_no: str
     name: str
     department: str
@@ -30,7 +28,7 @@ class EmployeesData(BaseModel):
     std_end: str = None
     break_minutes: int = None
     grace_minutes: int = None
-    hire_date: Optional[date] = None
+    hire_date: date | None = None
     terminal_user_id: str = None
     manager_emp_no: str = None
     active: bool = None
@@ -38,41 +36,43 @@ class EmployeesData(BaseModel):
 
 class EmployeesUpdateData(BaseModel):
     """Update entity data (partial updates allowed)"""
-    emp_no: Optional[str] = None
-    name: Optional[str] = None
-    department: Optional[str] = None
-    position: Optional[str] = None
-    role: Optional[str] = None
-    email: Optional[str] = None
-    std_start: Optional[str] = None
-    std_end: Optional[str] = None
-    break_minutes: Optional[int] = None
-    grace_minutes: Optional[int] = None
-    hire_date: Optional[date] = None
-    terminal_user_id: Optional[str] = None
-    manager_emp_no: Optional[str] = None
-    active: Optional[bool] = None
+
+    emp_no: str | None = None
+    name: str | None = None
+    department: str | None = None
+    position: str | None = None
+    role: str | None = None
+    email: str | None = None
+    std_start: str | None = None
+    std_end: str | None = None
+    break_minutes: int | None = None
+    grace_minutes: int | None = None
+    hire_date: date | None = None
+    terminal_user_id: str | None = None
+    manager_emp_no: str | None = None
+    active: bool | None = None
 
 
 class EmployeesResponse(BaseModel):
     """Entity response schema"""
+
     id: int
     emp_no: str
     name: str
     department: str
-    position: Optional[str] = None
-    role: Optional[str] = None
-    email: Optional[str] = None
-    std_start: Optional[str] = None
-    std_end: Optional[str] = None
-    break_minutes: Optional[int] = None
-    grace_minutes: Optional[int] = None
-    hire_date: Optional[date] = None
-    terminal_user_id: Optional[str] = None
-    manager_emp_no: Optional[str] = None
-    active: Optional[bool] = None
-    created_at: Optional[datetime] = None
-    updated_at: Optional[datetime] = None
+    position: str | None = None
+    role: str | None = None
+    email: str | None = None
+    std_start: str | None = None
+    std_end: str | None = None
+    break_minutes: int | None = None
+    grace_minutes: int | None = None
+    hire_date: date | None = None
+    terminal_user_id: str | None = None
+    manager_emp_no: str | None = None
+    active: bool | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
 
     class Config:
         from_attributes = True
@@ -80,7 +80,8 @@ class EmployeesResponse(BaseModel):
 
 class EmployeesListResponse(BaseModel):
     """List response schema"""
-    items: List[EmployeesResponse]
+
+    items: list[EmployeesResponse]
     total: int
     skip: int
     limit: int
@@ -88,29 +89,36 @@ class EmployeesListResponse(BaseModel):
 
 class EmployeesBatchCreateRequest(BaseModel):
     """Batch create request"""
-    items: List[EmployeesData]
+
+    items: list[EmployeesData]
 
 
 class EmployeesBatchUpdateItem(BaseModel):
     """Batch update item"""
+
     id: int
     updates: EmployeesUpdateData
 
 
 class EmployeesBatchUpdateRequest(BaseModel):
     """Batch update request"""
-    items: List[EmployeesBatchUpdateItem]
+
+    items: list[EmployeesBatchUpdateItem]
 
 
 class EmployeesBatchDeleteRequest(BaseModel):
     """Batch delete request"""
-    ids: List[int]
+
+    ids: list[int]
 
 
 # ---------- Routes ----------
 @router.get("", response_model=EmployeesListResponse)
 async def query_employeess(
-    query: str = Query(None, description='Query conditions as JSON, e.g. {"id":2} or {"id":{"$gte":2}}'),
+    query: str = Query(
+        None,
+        description='Query conditions as JSON, e.g. {"id":2} or {"id":{"$gte":2}}',
+    ),
     sort: str = Query(None, description="Sort field (prefix with '-' for descending)"),
     skip: int = Query(0, ge=0, description="Number of records to skip"),
     limit: int = Query(20, ge=1, le=2000, description="Max number of records to return"),
@@ -118,8 +126,15 @@ async def query_employeess(
     db: AsyncSession = Depends(get_db),
 ):
     """Query employeess with filtering, sorting, and pagination"""
-    logger.debug(f"Querying employeess: query={query}, sort={sort}, skip={skip}, limit={limit}, fields={fields}")
-    
+    logger.debug(
+        "Querying employeess: query=%s, sort=%s, skip=%s, limit=%s, fields=%s",
+        query,
+        sort,
+        skip,
+        limit,
+        fields,
+    )
+
     service = EmployeesService(db)
     try:
         # Parse query JSON if provided
@@ -127,11 +142,11 @@ async def query_employeess(
         if query:
             try:
                 query_dict = json.loads(query)
-            except json.JSONDecodeError:
-                raise HTTPException(status_code=400, detail="Invalid query JSON format")
-        
+            except json.JSONDecodeError as e:
+                raise HTTPException(status_code=400, detail="Invalid query JSON format") from e
+
         result = await service.get_list(
-            skip=skip, 
+            skip=skip,
             limit=limit,
             query_dict=query_dict,
             sort=sort,
@@ -142,15 +157,18 @@ async def query_employeess(
         raise
     except ValueError as e:
         logger.warning(f"Invalid employees query: {str(e)}")
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
         logger.error(f"Error querying employeess: {str(e)}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}") from e
 
 
 @router.get("/all", response_model=EmployeesListResponse)
 async def query_employeess_all(
-    query: str = Query(None, description='Query conditions as JSON, e.g. {"id":2} or {"id":{"$gte":2}}'),
+    query: str = Query(
+        None,
+        description='Query conditions as JSON, e.g. {"id":2} or {"id":{"$gte":2}}',
+    ),
     sort: str = Query(None, description="Sort field (prefix with '-' for descending)"),
     skip: int = Query(0, ge=0, description="Number of records to skip"),
     limit: int = Query(20, ge=1, le=2000, description="Max number of records to return"),
@@ -158,7 +176,14 @@ async def query_employeess_all(
     db: AsyncSession = Depends(get_db),
 ):
     # Query employeess with filtering, sorting, and pagination without user limitation
-    logger.debug(f"Querying employeess: query={query}, sort={sort}, skip={skip}, limit={limit}, fields={fields}")
+    logger.debug(
+        "Querying employeess: query=%s, sort=%s, skip=%s, limit=%s, fields=%s",
+        query,
+        sort,
+        skip,
+        limit,
+        fields,
+    )
 
     service = EmployeesService(db)
     try:
@@ -167,25 +192,20 @@ async def query_employeess_all(
         if query:
             try:
                 query_dict = json.loads(query)
-            except json.JSONDecodeError:
-                raise HTTPException(status_code=400, detail="Invalid query JSON format")
+            except json.JSONDecodeError as e:
+                raise HTTPException(status_code=400, detail="Invalid query JSON format") from e
 
-        result = await service.get_list(
-            skip=skip,
-            limit=limit,
-            query_dict=query_dict,
-            sort=sort
-        )
+        result = await service.get_list(skip=skip, limit=limit, query_dict=query_dict, sort=sort)
         logger.debug(f"Found {result['total']} employeess")
         return result
     except HTTPException:
         raise
     except ValueError as e:
         logger.warning(f"Invalid employees query: {str(e)}")
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
         logger.error(f"Error querying employeess: {str(e)}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}") from e
 
 
 @router.get("/{id}", response_model=EmployeesResponse)
@@ -196,20 +216,20 @@ async def get_employees(
 ):
     """Get a single employees by ID"""
     logger.debug(f"Fetching employees with id: {id}, fields={fields}")
-    
+
     service = EmployeesService(db)
     try:
         result = await service.get_by_id(id)
         if not result:
             logger.warning(f"Employees with id {id} not found")
             raise HTTPException(status_code=404, detail="Employees not found")
-        
+
         return result
     except HTTPException:
         raise
     except Exception as e:
         logger.error(f"Error fetching employees {id}: {str(e)}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}") from e
 
 
 @router.post("", response_model=EmployeesResponse, status_code=201)
@@ -219,59 +239,59 @@ async def create_employees(
 ):
     """Create a new employees"""
     logger.debug(f"Creating new employees with data: {data}")
-    
+
     service = EmployeesService(db)
     try:
         result = await service.create(data.model_dump())
         if not result:
             raise HTTPException(status_code=400, detail="Failed to create employees")
-        
+
         logger.info(f"Employees created successfully with id: {result.id}")
         return result
     except ValueError as e:
         logger.error(f"Validation error creating employees: {str(e)}")
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
         logger.error(f"Error creating employees: {str(e)}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}") from e
 
 
-@router.post("/batch", response_model=List[EmployeesResponse], status_code=201)
+@router.post("/batch", response_model=list[EmployeesResponse], status_code=201)
 async def create_employeess_batch(
     request: EmployeesBatchCreateRequest,
     db: AsyncSession = Depends(get_db),
 ):
     """Create multiple employeess in a single request"""
     logger.debug(f"Batch creating {len(request.items)} employeess")
-    
+
     service = EmployeesService(db)
     results = []
-    
+
     try:
         for item_data in request.items:
             result = await service.create(item_data.model_dump())
             if result:
                 results.append(result)
-        
+
         logger.info(f"Batch created {len(results)} employeess successfully")
         return results
     except Exception as e:
         await db.rollback()
         logger.error(f"Error in batch create: {str(e)}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Batch create failed: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Batch create failed: {str(e)}") from e
 
 
-@router.put("/batch", response_model=List[EmployeesResponse])
+@router.put("/batch", response_model=list[EmployeesResponse])
 async def update_employeess_batch(
     request: EmployeesBatchUpdateRequest,
     db: AsyncSession = Depends(get_db),
 ):
     """Update multiple employeess in a single request"""
     logger.debug(f"Batch updating {len(request.items)} employeess")
-    
+
     service = EmployeesService(db)
     results = []
-    
+
     try:
         for item in request.items:
             # Only include non-None values for partial updates
@@ -279,13 +299,13 @@ async def update_employeess_batch(
             result = await service.update(item.id, update_dict)
             if result:
                 results.append(result)
-        
+
         logger.info(f"Batch updated {len(results)} employeess successfully")
         return results
     except Exception as e:
         await db.rollback()
         logger.error(f"Error in batch update: {str(e)}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Batch update failed: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Batch update failed: {str(e)}") from e
 
 
 @router.put("/{id}", response_model=EmployeesResponse)
@@ -305,17 +325,17 @@ async def update_employees(
         if not result:
             logger.warning(f"Employees with id {id} not found for update")
             raise HTTPException(status_code=404, detail="Employees not found")
-        
+
         logger.info(f"Employees {id} updated successfully")
         return result
     except HTTPException:
         raise
     except ValueError as e:
         logger.error(f"Validation error updating employees {id}: {str(e)}")
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
         logger.error(f"Error updating employees {id}: {str(e)}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}") from e
 
 
 @router.delete("/batch")
@@ -325,22 +345,25 @@ async def delete_employeess_batch(
 ):
     """Delete multiple employeess by their IDs"""
     logger.debug(f"Batch deleting {len(request.ids)} employeess")
-    
+
     service = EmployeesService(db)
     deleted_count = 0
-    
+
     try:
         for item_id in request.ids:
             success = await service.delete(item_id)
             if success:
                 deleted_count += 1
-        
+
         logger.info(f"Batch deleted {deleted_count} employeess successfully")
-        return {"message": f"Successfully deleted {deleted_count} employeess", "deleted_count": deleted_count}
+        return {
+            "message": f"Successfully deleted {deleted_count} employeess",
+            "deleted_count": deleted_count,
+        }
     except Exception as e:
         await db.rollback()
         logger.error(f"Error in batch delete: {str(e)}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Batch delete failed: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Batch delete failed: {str(e)}") from e
 
 
 @router.delete("/{id}")
@@ -350,18 +373,18 @@ async def delete_employees(
 ):
     """Delete a single employees by ID"""
     logger.debug(f"Deleting employees with id: {id}")
-    
+
     service = EmployeesService(db)
     try:
         success = await service.delete(id)
         if not success:
             logger.warning(f"Employees with id {id} not found for deletion")
             raise HTTPException(status_code=404, detail="Employees not found")
-        
+
         logger.info(f"Employees {id} deleted successfully")
         return {"message": "Employees deleted successfully", "id": id}
     except HTTPException:
         raise
     except Exception as e:
         logger.error(f"Error deleting employees {id}: {str(e)}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}") from e

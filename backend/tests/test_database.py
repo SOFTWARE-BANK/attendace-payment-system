@@ -30,7 +30,12 @@ async def _fetch(url: str, sql: str, *args):
 # ------------------------------------------------------- R2: solo PostgreSQL
 @pytest.mark.parametrize(
     "url",
-    ["sqlite:///./attendance.db", "sqlite+aiosqlite:///x.db", "mysql://u:p@h/db", "oracle://u@h/db"],
+    [
+        "sqlite:///./attendance.db",
+        "sqlite+aiosqlite:///x.db",
+        "mysql://u:p@h/db",
+        "oracle://u@h/db",
+    ],
 )
 def test_r2_2_rechaza_motores_que_no_son_postgresql(url):
     from core.config import validate_database_url
@@ -84,7 +89,9 @@ def test_r2_4_sin_restos_de_sqlite():
 
 
 # -------------------------------------------- R4.2: protección de la base de desarrollo
-@pytest.mark.parametrize("nombre", ["timeledger", "postgres", "test_timeledger", "TIMELEDGER_TEST_x"])
+@pytest.mark.parametrize(
+    "nombre", ["timeledger", "postgres", "test_timeledger", "TIMELEDGER_TEST_x"]
+)
 def test_r4_2_rechaza_nombres_sin_prefijo_de_pruebas(nombre):
     with pytest.raises(pg.TestDatabaseError):
         pg.assert_test_db_name(nombre, dev_database="timeledger")
@@ -105,7 +112,9 @@ async def test_r4_7_limpia_bases_huerfanas(pg_database):
 
     huerfana = pg.new_test_db_name("huerfana")
     await pg.create_database(TEST_DATABASE_URL, huerfana, DEV_DATABASE)
-    removed = await pg.cleanup_orphans(TEST_DATABASE_URL, keep={SESSION_DB}, dev_database=DEV_DATABASE)
+    removed = await pg.cleanup_orphans(
+        TEST_DATABASE_URL, keep={SESSION_DB}, dev_database=DEV_DATABASE
+    )
     assert huerfana in removed
     assert SESSION_DB not in removed
     assert huerfana not in await pg.list_test_databases(TEST_DATABASE_URL)
@@ -113,9 +122,7 @@ async def test_r4_7_limpia_bases_huerfanas(pg_database):
 
 # ------------------------------------------------------------- R3: migraciones
 async def test_r3_1_esquema_incluye_todas_las_tablas(pg_database):
-    rows = await _fetch(
-        pg_database, "SELECT tablename FROM pg_tables WHERE schemaname = 'public'"
-    )
+    rows = await _fetch(pg_database, "SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
     tablas = {r["tablename"] for r in rows}
     esperadas = {
         "alembic_version",

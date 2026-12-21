@@ -2,44 +2,40 @@
 
 # TimeLedger
 
-### Asistencia, aprobaciones, vacaciones y banco de horas
+### Checador de asistencia según la Ley Federal del Trabajo 2027
 
-De las marcaciones de un lector Hikvision a una asistencia diaria validada y aprobada.
+De las checadas de un lector Hikvision a una jornada revisada contra los topes de la LFT.
 
 [![Backend](https://img.shields.io/badge/backend-FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)](backend)
-[![Frontend](https://img.shields.io/badge/frontend-React%20%2B%20shadcn%2Fui-61DAFB?style=for-the-badge&logo=react&logoColor=111827)](frontend)
+[![Frontend](https://img.shields.io/badge/frontend-Next.js%20%2B%20shadcn%2Fui-000000?style=for-the-badge&logo=nextdotjs&logoColor=white)](frontend)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](backend/requirements.txt)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](frontend/package.json)
 
 </div>
 
-> **Estado: en reestructuración.** El proyecto se generó sin requerimientos formales. Desde ATT-1 se trabaja con specs, TDD y agentes de IA. Lo que el sistema hace hoy está en [`specs/00-linea-base/`](specs/00-linea-base/README.md); lo que falta, en [`specs/backlog.md`](specs/backlog.md).
+> **Estado: en construcción.** Documento rector: *Checador de asistencia LFT: requerimientos y arquitectura* (20/12/2026). Lo que el sistema hace hoy está en [`specs/00-linea-base/`](specs/00-linea-base/README.md); lo que falta, en [`specs/backlog.md`](specs/backlog.md). Último cambio: [ATT-2](specs/ATT-2-nextjs-y-revision-lft/requirements.md).
 
 ## Qué hace (y qué no)
 
 | ✅ Hace | ❌ No hace |
 |---|---|
-| Recibe las marcaciones de los lectores y calcula la asistencia diaria (retardos, salidas anticipadas, extras, horas nocturnas y de fin de semana) | **No calcula nómina**: ni impuestos, ni cuotas, ni prestaciones, ni pagos |
-| Circuito de aprobación en tres etapas (asistencia → jefe de departamento → CEO) con bloqueo del registro aprobado | **No se integra** con sistemas contables ni de nómina (CONTPAQi, Aspel, etc.) |
-| Solicitudes y saldos de vacaciones; solicitudes de trabajo en fin de semana | No calcula los días de vacaciones por antigüedad: se capturan |
-| Banco de horas extra: acumular, convertir en descanso y compensar retardos | No tiene calendario de festivos |
-| Tablero por departamento y empleado | No protege sus endpoints con autenticación por rol (ver backlog) |
-| Interfaz en español y coreano | No incluye el conector que consulta al lector (ver [ADR-0004](docs/adr/0004-ingesta-de-lectores.md)) |
-
-La decisión de retirar la nómina está en [ADR-0003](docs/adr/0003-nomina-fuera-de-alcance.md).
+| Recibe las checadas de los lectores y calcula la jornada diaria (retardos, salidas anticipadas, extra, nocturnas y días de descanso) | **No calcula nómina ni prenómina**: eso lo hace otro sistema ([ADR-0007](docs/adr/0007-alcance-checador-lft.md)) |
+| **Revisa cada semana contra la LFT 2027**: ordinarias, dobles y triples con los topes de cada año, domingos, días de descanso y alertas con su artículo | No maneja vacaciones, permisos, aprobaciones ni banco de horas |
+| Parámetros legales de 2027 a 2030 en una tabla, no en el código | No tiene turnos todavía: el horario sale del empleado (ATT-7) |
+| Tablero por departamento y empleado | No protege sus endpoints con autenticación por rol (ATT-6) |
+| Interfaz en español (Next.js) | No incluye el conector ISAPI del lector (ATT-5) |
 
 ## Arquitectura
 
 ```mermaid
 flowchart LR
-    L[Lector Hikvision] -->|marcaciones JSON| API
+    L[Lector Hikvision] -->|checadas JSON| API
     subgraph Backend [backend/ · FastAPI]
-        API[POST /attendance/import_logs] --> M[Motor de asistencia]
-        M --> A[Aprobación en 3 etapas]
-        A --> V[Vacaciones]
-        A --> H[Banco de horas]
+        API[POST /attendance/import_logs] --> M[Liquidación diaria]
+        M --> R[Revisión LFT semanal]
+        P[(legal_parameters 2027-2030)] --> R
     end
-    UI[frontend/ · React + shadcn/ui] <-->|/api/v1| Backend
+    UI[frontend/ · Next.js + shadcn/ui] <-->|/api/v1| Backend
     Backend --- DB[(SQLite o PostgreSQL)]
 ```
 
@@ -50,7 +46,7 @@ Más detalle: [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md). Backend y frontend
 ```text
 .
 ├── backend/        # API FastAPI: routers/ services/ models/ core/ mock_data/ tests/
-├── frontend/       # React + Vite + Tailwind + shadcn/ui
+├── frontend/       # Next.js (App Router) + Tailwind + shadcn/ui
 ├── docs/           # Flujo de desarrollo, arquitectura y ADRs
 ├── specs/          # Especificaciones (SDD): línea base, backlog y una carpeta por cambio
 ├── .github/        # CI, plantilla de PR, CODEOWNERS
@@ -79,10 +75,10 @@ git config commit.template .gitmessage
 ## Requisitos
 
 - Python 3.11 o posterior
-- Node.js 20 o posterior y pnpm 9 (`corepack enable` o `npm i -g pnpm@9`)
+- Node.js 20.9 o posterior y pnpm 9 o 10 (`corepack enable`)
 - Git
 
-PostgreSQL no hace falta para desarrollo: se usa SQLite.
+PostgreSQL no hace falta para desarrollo: se usa SQLite (pasará a PostgreSQL en ATT-3).
 
 ## Arranque local
 
@@ -99,26 +95,27 @@ Copy-Item .env.example .env        # edita JWT_SECRET_KEY y lo que necesites
 ```
 
 - API: http://127.0.0.1:8000 · Salud: `/health` · Swagger: `/docs`
-- Al arrancar con la base vacía carga empleados, motivos y saldos de ejemplo desde `backend/mock_data/` (datos ficticios).
+- Al arrancar crea los parámetros legales de 2027 a 2030 y, con la base vacía, carga empleados y motivos de ejemplo desde `backend/mock_data/` (datos ficticios).
 
 ### Frontend (puerto 3000)
 
 ```powershell
 Set-Location .\frontend
 pnpm install
-$env:BACKEND_PORT = "8000"
-pnpm dev --host 127.0.0.1 --port 3000
+$env:BACKEND_URL = "http://127.0.0.1:8000"
+pnpm dev --port 3000
 ```
 
-Abre http://127.0.0.1:3000. Vite reenvía `/api` al backend indicado en `BACKEND_PORT`.
+Abre http://127.0.0.1:3000. Next.js reenvía `/api` al backend indicado en `BACKEND_URL`.
 
 ## Prueba rápida con datos de demostración
 
-1. Abre el frontend y, en el inicio, usa la acción de preparar datos de demostración: crea 14 días de marcaciones ficticias y las liquida.
-2. Revisa Asistencia diaria, Aprobaciones, Vacaciones y Horas extra.
-3. `POST /api/v1/attendance/reset_demo` borra los datos transaccionales (no los maestros).
+1. Abre **Revisión LFT**. Si hoy es antes de 2027, se abre la semana del 4 de enero de 2027.
+2. Pulsa **Generar semana de demostración**: crea checadas ficticias de esa semana y las liquida.
+3. Revisa horas ordinarias, dobles y triples, y las alertas de cada persona (clic en la fila).
+4. `POST /api/v1/attendance/reset_demo` borra checadas y jornadas (no los empleados ni los parámetros).
 
-> ⚠️ `reset_demo` y la carga de datos de ejemplo no están protegidos todavía. No uses este sistema con datos reales de empleados hasta cerrar [B-01 y B-07](specs/backlog.md).
+> ⚠️ `reset_demo` y la carga de datos de ejemplo no están protegidos todavía. No uses este sistema con datos reales hasta cerrar ATT-6 y B-07.
 
 ## Comandos
 
@@ -126,10 +123,10 @@ Abre http://127.0.0.1:3000. Vite reenvía `/api` al backend indicado en `BACKEND
 |---|---|---|
 | `frontend/` | `pnpm dev` | Servidor de desarrollo |
 | `frontend/` | `pnpm lint` | ESLint |
-| `frontend/` | `pnpm exec tsc -p tsconfig.app.json --noEmit` | Verificación de tipos |
+| `frontend/` | `pnpm typecheck` | Verificación de tipos |
 | `frontend/` | `pnpm build` | Compilación de producción |
-| `backend/` | `ruff check . && ruff format --check .` | Estilo (el código heredado aún no pasa; ver ATT-2) |
-| `backend/` | `pytest` | Pruebas (aún no hay; ver ATT-2) |
+| `backend/` | `pytest` | Pruebas (revisión LFT y API) |
+| `backend/` | `ruff check . && ruff format --check .` | Estilo (los archivos de ATT-2 pasan; el código heredado aún no, ATT-3) |
 
 ## API principal
 
@@ -138,9 +135,10 @@ Swagger interactivo en `/docs`.
 | Área | Base | Uso |
 |---|---|---|
 | Salud | `/health` | Disponibilidad |
-| Sesión | `/api/v1/auth` | Inicio de sesión OIDC y usuario actual |
-| Asistencia | `/api/v1/attendance` | Importar marcaciones, liquidar, ajustar, aprobar, vacaciones, horas extra, tablero |
-| Entidades | `/api/v1/entities/*` | Consulta y mantenimiento de tablas (empleados, motivos, saldos...) |
+| Revisión LFT | `/api/v1/legal` | `GET /parameters` (topes por año) y `POST /review` (revisión semanal) |
+| Asistencia | `/api/v1/attendance` | Importar checadas, liquidar, ajustar, tablero |
+| Entidades | `/api/v1/entities/*` | Consulta y mantenimiento de empleados, motivos, checadas y jornadas |
+| Sesión | `/api/v1/auth` | Inicio de sesión heredado (se reemplaza en ATT-6) |
 
 ## Variables de entorno
 
@@ -155,11 +153,13 @@ Ver [`backend/.env.example`](backend/.env.example). Nunca subas `.env` al reposi
 | [`specs/00-linea-base/`](specs/00-linea-base/README.md) | Qué hace cada módulo, con requerimientos verificables |
 | [`specs/backlog.md`](specs/backlog.md) | Pendientes, hallazgos y trabajo futuro |
 | [`specs/ATT-1-limpieza-y-reestructura/`](specs/ATT-1-limpieza-y-reestructura) | Qué se conservó, qué se eliminó y por qué |
+| [`specs/ATT-2-nextjs-y-revision-lft/`](specs/ATT-2-nextjs-y-revision-lft) | Next.js y revisión de asistencia según la LFT 2027 |
 
 ## Solución de problemas
 
 - **El backend falla indicando que falta `DATABASE_URL`:** crea `backend/.env` desde `.env.example`.
-- **El frontend no consulta la API:** comprueba que el backend está en el puerto de `BACKEND_PORT`.
+- **El frontend no consulta la API:** comprueba que `BACKEND_URL` apunta al backend.
+- **Revisión LFT dice que no hay parámetros:** la reforma aplica desde 2027; elige una semana de 2027 o posterior.
 - **PowerShell bloquea `pnpm`/`npm`:** usa `pnpm.cmd` o ajusta la política de ejecución.
 
 ## Repositorio

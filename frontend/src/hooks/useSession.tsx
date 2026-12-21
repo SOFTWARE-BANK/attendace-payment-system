@@ -1,3 +1,5 @@
+'use client';
+
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Employee, queryAll } from '@/lib/api';
 
@@ -21,7 +23,7 @@ const STORAGE_KEY = 'timeledger.actor';
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [employees, setEmployees] = useState<Employee[]>([]);
-  const [actorEmpNo, setActorEmpNoState] = useState<string>(() => localStorage.getItem(STORAGE_KEY) ?? '');
+  const [actorEmpNo, setActorEmpNoState] = useState<string>('');
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
@@ -30,7 +32,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const rows = await queryAll<Employee>('employees', { sort: 'emp_no', limit: 200 });
       setEmployees(rows);
       setActorEmpNoState((prev) => {
-        if (prev && rows.some((r) => r.emp_no === prev)) return prev;
+        let saved = prev;
+        try {
+          saved = prev || localStorage.getItem(STORAGE_KEY) || '';
+        } catch {
+          /* almacenamiento no disponible */
+        }
+        if (saved && rows.some((r) => r.emp_no === saved)) return saved;
         const hr = rows.find((r) => r.role === 'hr') ?? rows[0];
         return hr?.emp_no ?? '';
       });
@@ -44,7 +52,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [load]);
 
   const setActorEmpNo = useCallback((empNo: string) => {
-    localStorage.setItem(STORAGE_KEY, empNo);
+    try {
+      localStorage.setItem(STORAGE_KEY, empNo);
+    } catch {
+      /* almacenamiento no disponible */
+    }
     setActorEmpNoState(empNo);
   }, []);
 

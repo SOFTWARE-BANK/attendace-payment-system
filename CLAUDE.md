@@ -3,11 +3,11 @@
 Este repositorio sigue un contrato: `docs/FLUJO_DE_DESARROLLO.md`. Léelo si dudas de algo. Estas reglas aplican en cada sesión.
 
 ## Qué es este proyecto
-Asistencia, aprobaciones, vacaciones y banco de horas extra, alimentado por lectores de control de acceso Hikvision. **No calcula nómina** (ver `specs/backlog.md`). Contexto completo en `docs/ARQUITECTURA.md` y `specs/00-linea-base/`.
+Checador de asistencia: registro electrónico de jornada y revisión contra la Ley Federal del Trabajo reformada (vigente desde el 1/01/2027), alimentado por lectores Hikvision. **No calcula nómina ni prenómina** (otro sistema). Documento rector: *Checador de asistencia LFT: requerimientos y arquitectura*. Contexto completo en `docs/ARQUITECTURA.md` y `specs/00-linea-base/`.
 
 ## Stack
 - `backend/`: Python 3.11+ · FastAPI · SQLAlchemy async · SQLite (dev) / PostgreSQL (prod).
-- `frontend/`: React 18 · TypeScript · Vite · Tailwind · shadcn/ui · pnpm.
+- `frontend/`: Next.js 16 (App Router) · React 19 · TypeScript · Tailwind · shadcn/ui · pnpm.
 - Frontera entre ambos: la API REST (`/api/v1/...`) y su contrato OpenAPI. No hay código compartido.
 
 ## Antes de escribir código
@@ -17,7 +17,7 @@ Asistencia, aprobaciones, vacaciones y banco de horas extra, alimentado por lect
 4. No empieces una clase Alto sin spec aprobada. Detente y pregunta.
 
 ## Clase Alto en este proyecto
-Todo lo que escriba asistencia confirmada, aprobaciones, saldos de vacaciones o banco de horas; cambie el contrato de la API; toque autenticación, roles o permisos; cambie la ingesta de los lectores; o cambie el esquema de la base de datos.
+Todo lo que escriba asistencia o cambie el cálculo de horas o la revisión LFT (`services/legal_review.py`, `legal_parameters`); cambie el contrato de la API; toque autenticación, roles o permisos; cambie la ingesta de los lectores; o cambie el esquema de la base de datos.
 
 ## TDD (obligatorio)
 - Escribe primero la prueba, ejecútala y confirma que **falla por la razón correcta**. Luego el código mínimo. Luego refactor.
@@ -28,7 +28,7 @@ Todo lo que escriba asistencia confirmada, aprobaciones, saldos de vacaciones o 
 ## Ramas y commits
 - Rama: `<tipo>/ATT-<n>-<resumen-con-guiones>` (tipos: feat, fix, test, refactor, docs, chore, hotfix), saliendo de `main`.
 - Commits: `tipo(alcance): descripción en español, minúsculas, máx. 72` + `Refs: ATT-<n>`. Un commit por idea. Primero `test(...)`, luego `feat(...)` o `fix(...)`.
-- Alcances: `backend`, `frontend`, `docs`, `specs`, `infra`, o el nombre del módulo (`asistencia`, `aprobaciones`, `vacaciones`, `horas-extra`, `lectores`).
+- Alcances: `backend`, `frontend`, `docs`, `specs`, `infra`, o el nombre del módulo (`asistencia`, `revision-lft`, `lectores`).
 - Cambio que rompe el API: `!` en el tipo y línea `BREAKING CHANGE:`.
 - Nunca hagas push a `main`, nunca unas un PR, nunca uses `--force` ni `--no-verify`.
 

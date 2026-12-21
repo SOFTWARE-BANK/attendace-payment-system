@@ -1,36 +1,24 @@
+'use client';
+
 import { ReactNode } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import {
-  CalendarClock,
-  FileCheck2,
-  LayoutDashboard,
-  Plane,
-  ScanFace,
-  Settings2,
-  Timer,
-} from 'lucide-react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { CalendarClock, LayoutDashboard, Scale, ScanFace, Settings2, ShieldCheck } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useSession } from '@/hooks/useSession';
-import { LANG_OPTIONS, Lang, TransKey, useI18n } from '@/lib/i18n';
+import { TransKey, useI18n } from '@/lib/i18n';
+import { ROLE_KEY } from '@/lib/api';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 const NAV: Array<{ to: string; key: TransKey; icon: typeof LayoutDashboard }> = [
   { to: '/', key: 'nav.dashboard', icon: LayoutDashboard },
-  { to: '/logs', key: 'nav.logs', icon: ScanFace },
-  { to: '/daily', key: 'nav.daily', icon: CalendarClock },
-  { to: '/approvals', key: 'nav.approvals', icon: FileCheck2 },
-  { to: '/leave', key: 'nav.leave', icon: Plane },
-  { to: '/overtime', key: 'nav.overtime', icon: Timer },
-  { to: '/settings', key: 'nav.settings', icon: Settings2 },
+  { to: '/checadas', key: 'nav.logs', icon: ScanFace },
+  { to: '/jornadas', key: 'nav.daily', icon: CalendarClock },
+  { to: '/revision-lft', key: 'nav.review', icon: ShieldCheck },
+  { to: '/parametros', key: 'nav.params', icon: Scale },
+  { to: '/configuracion', key: 'nav.settings', icon: Settings2 },
 ];
-
-const ROLE_KEY: Record<string, TransKey> = {
-  ceo: 'role.ceo',
-  manager: 'role.manager',
-  hr: 'role.hr',
-  employee: 'role.employee',
-};
 
 interface AppShellProps {
   children: ReactNode;
@@ -40,9 +28,11 @@ interface AppShellProps {
 }
 
 export default function AppShell({ children, title, description, actions }: AppShellProps) {
-  const location = useLocation();
+  const pathname = usePathname();
   const { employees, actor, setActorEmpNo } = useSession();
-  const { t, lang, setLang } = useI18n();
+  const { t } = useI18n();
+  const roleLabel = (role?: string) =>
+    t((ROLE_KEY[(role ?? 'employee') as keyof typeof ROLE_KEY] ?? 'role.employee') as TransKey);
 
   return (
     <div className="flex min-h-screen bg-background">
@@ -58,16 +48,16 @@ export default function AppShell({ children, title, description, actions }: AppS
         </div>
         <nav className="flex flex-1 flex-col gap-1 p-3">
           {NAV.map((item) => {
-            const active = location.pathname === item.to;
+            const active = pathname === item.to;
             const Icon = item.icon;
             return (
               <Link
                 key={item.to}
-                to={item.to}
+                href={item.to}
                 className={cn(
                   'flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors duration-200',
                   active
-                    ? 'bg-primary text-primary-foreground font-medium'
+                    ? 'bg-primary font-medium text-primary-foreground'
                     : 'text-sidebar-foreground hover:bg-accent hover:text-accent-foreground',
                 )}
               >
@@ -77,41 +67,23 @@ export default function AppShell({ children, title, description, actions }: AppS
             );
           })}
         </nav>
-        <div className="space-y-3 border-t border-border p-3">
-          <div>
-            <p className="mb-1.5 px-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-              {t('shell.roleSwitch')}
-            </p>
-            <Select value={actor?.emp_no ?? ''} onValueChange={setActorEmpNo}>
-              <SelectTrigger className="h-9 text-xs">
-                <SelectValue placeholder={t('shell.selectActor')} />
-              </SelectTrigger>
-              <SelectContent>
-                {employees.map((e) => (
-                  <SelectItem key={e.emp_no} value={e.emp_no} className="text-xs">
-                    {e.name} · {e.department}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div>
-            <p className="mb-1.5 px-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-              {t('shell.language')}
-            </p>
-            <Select value={lang} onValueChange={(v) => setLang(v as Lang)}>
-              <SelectTrigger className="h-9 text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {LANG_OPTIONS.map((opt) => (
-                  <SelectItem key={opt.value} value={opt.value} className="text-xs">
-                    {opt.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+        <div className="space-y-1.5 border-t border-border p-3">
+          <p className="px-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            {t('shell.roleSwitch')}
+          </p>
+          <Select value={actor?.emp_no ?? ''} onValueChange={setActorEmpNo}>
+            <SelectTrigger className="h-9 text-xs">
+              <SelectValue placeholder={t('shell.selectActor')} />
+            </SelectTrigger>
+            <SelectContent>
+              {employees.map((e) => (
+                <SelectItem key={e.emp_no} value={e.emp_no} className="text-xs">
+                  {e.name} · {e.department}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="px-1 text-[10px] text-muted-foreground">{t('shell.actorHint')}</p>
         </div>
       </aside>
 
@@ -123,22 +95,10 @@ export default function AppShell({ children, title, description, actions }: AppS
           </div>
           <div className="flex shrink-0 items-center gap-3">
             {actions}
-            <Select value={lang} onValueChange={(v) => setLang(v as Lang)}>
-              <SelectTrigger className="h-8 w-[104px] text-xs lg:hidden">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {LANG_OPTIONS.map((opt) => (
-                  <SelectItem key={opt.value} value={opt.value} className="text-xs">
-                    {opt.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
             {actor ? (
               <Badge variant="secondary" className="hidden gap-1.5 sm:flex">
                 <span className="font-medium">{actor.name}</span>
-                <span className="text-muted-foreground">{t(ROLE_KEY[actor.role ?? 'employee'])}</span>
+                <span className="text-muted-foreground">{roleLabel(actor.role)}</span>
               </Badge>
             ) : null}
           </div>
@@ -146,11 +106,11 @@ export default function AppShell({ children, title, description, actions }: AppS
 
         <nav className="flex gap-1 overflow-x-auto border-b border-border px-3 py-2 lg:hidden">
           {NAV.map((item) => {
-            const active = location.pathname === item.to;
+            const active = pathname === item.to;
             return (
               <Link
                 key={item.to}
-                to={item.to}
+                href={item.to}
                 className={cn(
                   'whitespace-nowrap rounded-md px-3 py-1.5 text-xs transition-colors',
                   active ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent',

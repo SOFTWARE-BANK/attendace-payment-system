@@ -7,3 +7,7 @@ ignore = ["S101"]  # assert permitido (pruebas)
 
 [lint.per-file-ignores]
 "**/tests/**" = ["S"]
+
+[lint.flake8-bugbear]
+# Depends/Query de FastAPI son el patrón recomendado en parámetros por omisión
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Body"]

@@ -1,0 +1,130 @@
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Neutros: tono 200 (gris azulado) con 3-6 % de saturación */
+    --background: 200 20% 98%;
+    --foreground: 200 28% 14%;
+
+    --card: 200 24% 96%;
+    --card-foreground: 200 28% 14%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 200 28% 14%;
+
+    /* Verde azulado profundo para el color principal */
+    --primary: 187 62% 26%;
+    --primary-foreground: 190 40% 97%;
+
+    --secondary: 200 18% 92%;
+    --secondary-foreground: 200 28% 22%;
+
+    --muted: 200 16% 92%;
+    --muted-foreground: 200 12% 44%;
+
+    --accent: 187 46% 90%;
+    --accent-foreground: 187 62% 22%;
+
+    --destructive: 4 68% 46%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 200 16% 88%;
+    --input: 200 16% 88%;
+    --ring: 187 62% 34%;
+
+    --sidebar: 200 24% 95%;
+    --sidebar-foreground: 200 28% 18%;
+    --sidebar-primary: 187 62% 26%;
+    --sidebar-primary-foreground: 190 40% 97%;
+    --sidebar-accent: 187 46% 90%;
+    --sidebar-accent-foreground: 187 62% 22%;
+    --sidebar-border: 200 16% 88%;
+    --sidebar-ring: 187 62% 34%;
+
+    --chart-1: 187 62% 32%;
+    --chart-2: 28 78% 52%;
+    --chart-3: 4 62% 52%;
+    --chart-4: 152 44% 38%;
+    --chart-5: 262 40% 52%;
+
+    --radius: 0.5rem;
+  }
+
+  .dark {
+    --background: 200 26% 9%;
+    --foreground: 200 16% 94%;
+
+    --card: 200 24% 12%;
+    --card-foreground: 200 16% 94%;
+
+    --popover: 200 24% 12%;
+    --popover-foreground: 200 16% 94%;
+
+    --primary: 187 52% 46%;
+    --primary-foreground: 200 30% 10%;
+
+    --secondary: 200 20% 16%;
+    --secondary-foreground: 200 16% 90%;
+
+    --muted: 200 18% 16%;
+    --muted-foreground: 200 10% 62%;
+
+    --accent: 187 34% 22%;
+    --accent-foreground: 187 46% 84%;
+
+    --destructive: 4 58% 52%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 200 16% 20%;
+    --input: 200 16% 20%;
+    --ring: 187 52% 46%;
+
+    --sidebar: 200 26% 11%;
+    --sidebar-foreground: 200 16% 90%;
+    --sidebar-primary: 187 52% 46%;
+    --sidebar-primary-foreground: 200 30% 10%;
+    --sidebar-accent: 187 34% 22%;
+    --sidebar-accent-foreground: 187 46% 84%;
+    --sidebar-border: 200 16% 20%;
+    --sidebar-ring: 187 52% 46%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-family: 'Manrope', system-ui, sans-serif;
+    font-kerning: normal;
+    text-wrap: pretty;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1 {
+    @apply text-2xl font-bold leading-tight tracking-tight;
+  }
+
+  h2 {
+    @apply text-xl font-semibold leading-snug;
+  }
+
+  h3 {
+    @apply text-base font-semibold;
+  }
+
+  table {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .num {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+}

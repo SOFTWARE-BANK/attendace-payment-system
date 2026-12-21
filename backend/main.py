@@ -11,12 +11,14 @@ from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRouter
-from utils.logging_utils import cleanup_old_log_files
+from services.auth import initialize_admin_user
 
 # MODULE_IMPORTS_START
-from services.database import initialize_database, close_database
+from services.database import close_database, initialize_database
+from services.legal_parameters import ensure_default_parameters
 from services.mock_data import initialize_mock_data
-from services.auth import initialize_admin_user
+from utils.logging_utils import cleanup_old_log_files
+
 # MODULE_IMPORTS_END
 
 
@@ -66,6 +68,7 @@ async def lifespan(app: FastAPI):
 
     # MODULE_STARTUP_START
     await initialize_database()
+    await ensure_default_parameters()
     await initialize_mock_data()
     await initialize_admin_user()
     # MODULE_STARTUP_END
@@ -79,7 +82,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="TimeLedger API",
-    description="Asistencia, aprobaciones, vacaciones y banco de horas extra.",
+    description="Registro de jornada y revisión de asistencia según la Ley Federal del Trabajo.",
     version="0.1.0",
     lifespan=lifespan,
 )
@@ -135,12 +138,14 @@ def include_routers_from_package(app: FastAPI, package_name: str = "routers") ->
                 app.include_router(attr)
                 discovered += 1
                 logger.info("Included router: %s.%s", module_name, attr_name)
-            elif isinstance(attr, (list, tuple)):
+            elif isinstance(attr, list | tuple):
                 for idx, item in enumerate(attr):
                     if isinstance(item, APIRouter):
                         app.include_router(item)
                         discovered += 1
-                        logger.info("Included router from list: %s.%s[%d]", module_name, attr_name, idx)
+                        logger.info(
+                            "Included router from list: %s.%s[%d]", module_name, attr_name, idx
+                        )
 
     if discovered == 0:
         logger.debug("No routers discovered in package '%s'", package_name)
@@ -176,11 +181,14 @@ async def general_exception_handler(request: Request, exc: Exception):
     if is_dev:
         # Dev environment: return full stack trace and exception details
         error_detail = f"{error_type}: {error_message}\n{traceback.format_exc()}"
-        return JSONResponse(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, content={"detail": error_detail})
+        return JSONResponse(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, content={"detail": error_detail}
+        )
     else:
         # Prod environment: return only generic error message
         return JSONResponse(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, content={"detail": "Internal Server Error"}
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            content={"detail": "Internal Server Error"},
         )
 
 
@@ -213,7 +221,6 @@ def run_in_debug_mode(app: FastAPI):
     from dotenv import load_dotenv
 
     # Load environment variables from ../.env in debug mode
-    # If `LOCAL_DEBUG=true` is set, then MetaGPT's `ProjectBuilder.build()` will generate the `.env` file
     env_path = Path(__file__).parent.parent / ".env"
     if env_path.exists():
         load_dotenv(env_path, override=True)
@@ -223,7 +230,7 @@ def run_in_debug_mode(app: FastAPI):
     # In debug mode, use asyncio.run() directly to avoid uvicorn's asyncio_run conflicts
     config = uvicorn.Config(
         app,
-        host="0.0.0.0",
+        host=settings.host,  # HOST en .env
         port=int(settings.port),
         log_level="info",
     )
@@ -238,7 +245,9 @@ if __name__ == "__main__":
 
     # Detect if running in debugger (PyCharm, VS Code, etc.)
     # Debuggers patch asyncio which conflicts with uvicorn's asyncio_run
-    is_debugging = "pydevd" in sys.modules or (hasattr(sys, "gettrace") and sys.gettrace() is not None)
+    is_debugging = "pydevd" in sys.modules or (
+        hasattr(sys, "gettrace") and sys.gettrace() is not None
+    )
 
     if is_debugging:
         run_in_debug_mode(app)
@@ -246,7 +255,7 @@ if __name__ == "__main__":
         # Enable reload in normal mode
         uvicorn.run(
             app,
-            host="0.0.0.0",
+            host=settings.host,  # HOST en .env
             port=int(settings.port),
             reload_excludes=["**/*.py"],
         )

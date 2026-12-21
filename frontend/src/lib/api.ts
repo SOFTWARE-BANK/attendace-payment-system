@@ -1,18 +1,48 @@
-import { createClient } from '@metagptx/web-sdk';
+/**
+ * Cliente de la API del backend FastAPI (`/api/v1`).
+ * Usa `fetch` en el mismo origen; Next.js (desarrollo) o Nginx (producción) reenvían `/api`
+ * al backend. Sustituye a `@metagptx/web-sdk` (ATT-2, R7.2).
+ */
 
-export const client = createClient();
+export class ApiError extends Error {
+  status: number;
+  data: unknown;
+  constructor(status: number, data: unknown, message: string) {
+    super(message);
+    this.status = status;
+    this.data = data;
+  }
+}
 
-/** 근태 시스템 커스텀 API 호출 래퍼 */
+async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
+  const response = await fetch(url, {
+    ...init,
+    headers: { 'Content-Type': 'application/json', ...(init.headers ?? {}) },
+    credentials: 'same-origin',
+  });
+  const text = await response.text();
+  let data: unknown = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = { detail: text };
+    }
+  }
+  if (!response.ok) throw new ApiError(response.status, data, `HTTP ${response.status}`);
+  return data as T;
+}
+
+/** Llamada a un endpoint de dominio. En GET, `data` se ignora: los parámetros van en la URL. */
 export async function callApi<T = unknown>(
   url: string,
   method: 'GET' | 'POST' | 'PUT' | 'DELETE',
   data: Record<string, unknown> = {},
 ): Promise<T> {
-  const response = await client.apiCall.invoke({ url, method, data });
-  return response.data as T;
+  return request<T>(url, { method, body: method === 'GET' ? undefined : JSON.stringify(data) });
 }
 
-/** FastAPI 검증 오류(detail 배열/객체)까지 안전하게 문자열로 변환한다. */
+/** Convierte el `detail` de FastAPI (texto, arreglo u objeto) en un mensaje legible. */
 function stringifyDetail(detail: unknown): string {
   if (typeof detail === 'string') return detail;
   if (Array.isArray(detail)) {
@@ -33,19 +63,14 @@ function stringifyDetail(detail: unknown): string {
   return '';
 }
 
-export function apiError(e: unknown, fallback = 'Request failed.'): string {
-  const err = e as {
-    data?: { detail?: unknown };
-    response?: { data?: { detail?: unknown } };
-    message?: string;
-  };
-  const detail =
-    stringifyDetail(err?.data?.detail) || stringifyDetail(err?.response?.data?.detail);
+export function apiError(e: unknown, fallback = 'No se pudo completar la solicitud.'): string {
+  const err = e as { data?: { detail?: unknown }; message?: string };
+  const detail = stringifyDetail(err?.data?.detail);
   if (detail) return detail;
   return typeof err?.message === 'string' && err.message ? err.message : fallback;
 }
 
-/* ------------------------------------------------------------ 도메인 타입 */
+/* ------------------------------------------------------ tipos del dominio */
 export interface Employee {
   id: number;
   emp_no: string;
@@ -53,15 +78,10 @@ export interface Employee {
   department: string;
   position?: string;
   role?: string;
-  pay_type?: string;
-  hourly_rate?: number;
-  monthly_salary?: number;
-  pay_cycle?: string;
   std_start?: string;
   std_end?: string;
   break_minutes?: number;
   grace_minutes?: number;
-  annual_leave_days?: number;
   terminal_user_id?: string;
   manager_emp_no?: string;
   active?: boolean;
@@ -99,15 +119,12 @@ export interface DailyAttendance {
   holiday_minutes?: number;
   late_minutes?: number;
   early_leave_minutes?: number;
-  offset_minutes?: number;
   status?: string;
   reason_code?: string;
   reason_note?: string;
   adjusted?: boolean;
   adjusted_by?: string;
   adjust_history?: string;
-  confirm_status?: string;
-  approval_id?: number;
   locked?: boolean;
 }
 
@@ -116,106 +133,10 @@ export interface AttendanceReason {
   code: string;
   name: string;
   category?: string;
-  pay_effect?: string;
-  deduct_rate?: number;
   requires_approval?: boolean;
-  offsettable?: boolean;
   sort_order?: number;
   description?: string;
   active?: boolean;
-}
-
-export interface Approval {
-  id: number;
-  doc_no?: string;
-  doc_type: string;
-  title: string;
-  target_date?: string;
-  period_start?: string;
-  period_end?: string;
-  emp_no?: string;
-  department?: string;
-  requester_name?: string;
-  current_step?: string;
-  status?: string;
-  hr_approver?: string;
-  hr_approved_at?: string;
-  hr_comment?: string;
-  manager_approver?: string;
-  manager_approved_at?: string;
-  manager_comment?: string;
-  ceo_approver?: string;
-  ceo_approved_at?: string;
-  ceo_comment?: string;
-  rejected_by?: string;
-  reject_reason?: string;
-  record_count?: number;
-  summary?: string;
-}
-
-export interface LeaveBalance {
-  id: number;
-  emp_no: string;
-  employee_name?: string;
-  department?: string;
-  year: number;
-  leave_type: string;
-  granted_days?: number;
-  used_days?: number;
-  pending_days?: number;
-  converted_days?: number;
-  note?: string;
-}
-
-export interface LeaveRequest {
-  id: number;
-  emp_no: string;
-  employee_name?: string;
-  department?: string;
-  leave_type: string;
-  start_date: string;
-  end_date: string;
-  days?: number;
-  half_day_type?: string;
-  reason?: string;
-  status?: string;
-  approval_id?: number;
-  reflected?: boolean;
-  reflected_count?: number;
-}
-
-export interface WeekendWorkRequest {
-  id: number;
-  emp_no: string;
-  employee_name?: string;
-  department?: string;
-  work_date: string;
-  day_type?: string;
-  planned_start?: string;
-  planned_end?: string;
-  planned_minutes?: number;
-  actual_minutes?: number;
-  premium_rate?: number;
-  reason?: string;
-  status?: string;
-  approval_id?: number;
-  matched?: boolean;
-}
-
-export interface OvertimeBank {
-  id: number;
-  emp_no: string;
-  employee_name?: string;
-  department?: string;
-  txn_type: string;
-  txn_date?: string;
-  source_date?: string;
-  minutes: number;
-  balance_after?: number;
-  target_leave_days?: number;
-  target_attendance_id?: number;
-  status?: string;
-  note?: string;
 }
 
 export interface DashboardData {
@@ -227,14 +148,10 @@ export interface DashboardData {
     late: number;
     early_leave: number;
     absent: number;
-    leave: number;
     holiday_work: number;
     overtime_minutes: number;
     holiday_minutes: number;
     late_minutes: number;
-    offset_minutes: number;
-    pending_approvals: number;
-    confirmed: number;
   };
   by_department: Array<{
     department: string;
@@ -242,7 +159,6 @@ export interface DashboardData {
     normal: number;
     late: number;
     absent: number;
-    leave: number;
     holiday_work: number;
     overtime_minutes: number;
     late_minutes: number;
@@ -258,14 +174,88 @@ export interface DashboardData {
     holiday_minutes: number;
     late_count: number;
     late_minutes: number;
-    offset_minutes: number;
     absent_days: number;
-    leave_days: number;
   }>;
   trend: Array<{ date: string; normal: number; late: number; absent: number; overtime_minutes: number }>;
 }
 
-/* ---------------------------------------------------------- 엔티티 조회 */
+/* ------------------------------------------------- revisión LFT (ATT-2) */
+export interface LegalParameters {
+  year: number;
+  max_weekly_minutes: number;
+  double_weekly_cap_minutes: number;
+  double_daily_cap_minutes: number;
+  double_max_days: number;
+  triple_weekly_cap_minutes: number;
+  max_daily_total_minutes: number;
+  daily_cap_day_minutes: number;
+  daily_cap_night_minutes: number;
+  daily_cap_mixed_minutes: number;
+  night_start: string;
+  night_end: string;
+  mixed_night_max_minutes: number;
+  source?: string | null;
+}
+
+export type Severity = 'info' | 'advertencia' | 'incumplimiento';
+export type ShiftType = 'diurna' | 'nocturna' | 'mixta';
+
+export interface LegalAlert {
+  code: string;
+  severity: Severity;
+  article: string;
+  message: string;
+  work_date?: string | null;
+  measured?: number | null;
+  limit?: number | null;
+}
+
+export interface LegalDay {
+  work_date: string;
+  worked_minutes: number;
+  scheduled_minutes: number;
+  ordinary_minutes: number;
+  extra_minutes: number;
+  double_minutes: number;
+  triple_minutes: number;
+  rest_day_minutes: number;
+  is_sunday: boolean;
+}
+
+export interface LegalEmployeeReview {
+  emp_no: string;
+  employee_name: string;
+  department: string;
+  schedule: string;
+  shift_type: ShiftType;
+  daily_cap_minutes: number;
+  worked_minutes: number;
+  scheduled_minutes: number;
+  ordinary_minutes: number;
+  double_minutes: number;
+  triple_minutes: number;
+  rest_day_minutes: number;
+  sundays_worked: number;
+  days_worked: number;
+  days: LegalDay[];
+  alerts: LegalAlert[];
+}
+
+export interface LegalReview {
+  week_start: string;
+  week_end: string;
+  year: number;
+  parameters: LegalParameters;
+  summary: {
+    employees: number;
+    employees_with_alerts: number;
+    employees_with_violations: number;
+    alerts_by_severity: Record<Severity, number>;
+  };
+  employees: LegalEmployeeReview[];
+}
+
+/* --------------------------------------------------- CRUD genérico */
 type EntityQuery = {
   query?: Record<string, unknown>;
   sort?: string;
@@ -273,37 +263,35 @@ type EntityQuery = {
   skip?: number;
 };
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
+interface EntityList<T> {
+  items: T[];
+  total: number;
+}
+
+/** Consulta una tabla del CRUD genérico `/api/v1/entities/<entidad>`. */
 export async function queryAll<T>(entity: string, options: EntityQuery = {}): Promise<T[]> {
-  const store = (client.entities as any)[entity];
-  const response = await store.query({
-    query: options.query ?? {},
-    sort: options.sort,
-    limit: options.limit ?? 500,
-    skip: options.skip ?? 0,
-  });
-  return (response?.data?.items ?? []) as T[];
+  const params = new URLSearchParams();
+  if (options.query && Object.keys(options.query).length) params.set('query', JSON.stringify(options.query));
+  if (options.sort) params.set('sort', options.sort);
+  params.set('limit', String(options.limit ?? 500));
+  params.set('skip', String(options.skip ?? 0));
+  const result = await request<EntityList<T>>(`/api/v1/entities/${entity}?${params.toString()}`);
+  return result?.items ?? [];
 }
 
 export async function createEntity<T>(entity: string, data: Record<string, unknown>): Promise<T> {
-  const store = (client.entities as any)[entity];
-  const response = await store.create({ data });
-  return response.data as T;
+  return request<T>(`/api/v1/entities/${entity}`, { method: 'POST', body: JSON.stringify(data) });
 }
 
 export async function updateEntity<T>(entity: string, id: number, data: Record<string, unknown>): Promise<T> {
-  const store = (client.entities as any)[entity];
-  const response = await store.update({ id: String(id), data });
-  return response.data as T;
+  return request<T>(`/api/v1/entities/${entity}/${id}`, { method: 'PUT', body: JSON.stringify(data) });
 }
 
 export async function deleteEntity(entity: string, id: number): Promise<void> {
-  const store = (client.entities as any)[entity];
-  await store.delete({ id: String(id) });
+  await request<unknown>(`/api/v1/entities/${entity}/${id}`, { method: 'DELETE' });
 }
-/* eslint-enable @typescript-eslint/no-explicit-any */
 
-/* ----------------------------------------------------------- 표시 유틸 */
+/* ------------------------------------------------- utilidades de vista */
 export function fmtTime(value?: string | null): string {
   if (!value) return '—';
   const d = new Date(value);
@@ -322,38 +310,21 @@ export function shiftDays(iso: string, days: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-/* --------------------------------------------- 코드 → 번역키 매핑 (i18n) */
+/** Lunes de la semana de `iso` (la semana legal va de lunes a domingo). */
+export function mondayOf(iso: string): string {
+  const d = new Date(`${iso}T00:00:00`);
+  const offset = (d.getDay() + 6) % 7;
+  return shiftDays(iso, -offset);
+}
+
+/* ---------------------------------------- código → clave de traducción */
 export const STATUS_KEY = {
   normal: 'status.normal',
   late: 'status.late',
   early_leave: 'status.early_leave',
   absent: 'status.absent',
-  leave: 'status.leave',
   holiday_work: 'status.holiday_work',
   business_trip: 'status.business_trip',
-} as const;
-
-export const CONFIRM_KEY = {
-  draft: 'confirm.draft',
-  submitted: 'confirm.submitted',
-  manager_approved: 'confirm.manager_approved',
-  ceo_approved: 'confirm.ceo_approved',
-  rejected: 'confirm.rejected',
-} as const;
-
-export const STEP_KEY = {
-  hr: 'step.hr',
-  manager: 'step.manager',
-  ceo: 'step.ceo',
-  completed: 'step.completed',
-  rejected: 'step.rejected',
-} as const;
-
-export const DOC_TYPE_KEY = {
-  daily_close: 'docType.daily_close',
-  weekend_work: 'docType.weekend_work',
-  leave_request: 'docType.leave_request',
-  overtime_convert: 'docType.overtime_convert',
 } as const;
 
 export const DAY_TYPE_KEY = {
@@ -363,48 +334,17 @@ export const DAY_TYPE_KEY = {
   holiday: 'dayType.holiday',
 } as const;
 
-export const LEAVE_TYPE_KEY = {
-  annual: 'leaveType.annual',
-  statutory: 'leaveType.statutory',
-  sick: 'leaveType.sick',
-  special: 'leaveType.special',
-  converted: 'leaveType.converted',
-} as const;
-
 export const ROLE_KEY = {
   employee: 'role.employee',
   hr: 'role.hr',
   manager: 'role.manager',
-  ceo: 'role.ceo',
-} as const;
-
-export const CYCLE_KEY = {
-  weekly: 'cycle.weekly',
-  biweekly: 'cycle.biweekly',
-  monthly: 'cycle.monthly',
-} as const;
-
-export const TXN_KEY = {
-  earn: 'txn.earn',
-  convert_leave: 'txn.convert_leave',
-  offset_late: 'txn.offset_late',
-  expire: 'txn.expire',
-  adjust: 'txn.adjust',
 } as const;
 
 export const CATEGORY_KEY = {
   late: 'category.late',
   early_leave: 'category.early_leave',
   absent: 'category.absent',
-  leave: 'category.leave',
   holiday_work: 'category.holiday_work',
   business_trip: 'category.business_trip',
   etc: 'category.etc',
-} as const;
-
-export const PAY_EFFECT_KEY = {
-  paid: 'payEffect.paid',
-  unpaid: 'payEffect.unpaid',
-  deduct: 'payEffect.deduct',
-  premium: 'payEffect.premium',
 } as const;

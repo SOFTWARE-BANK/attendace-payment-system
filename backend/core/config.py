@@ -5,6 +5,7 @@ from typing import Any
 
 from dotenv import load_dotenv
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
 
 logger = logging.getLogger(__name__)
 
@@ -12,6 +13,33 @@ logger = logging.getLogger(__name__)
 # attributes (read via __getattr__ from os.environ) are populated during
 # normal uvicorn startup (the bash launcher used to export these manually).
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+
+
+def validate_database_url(url: str | None) -> str:
+    """Valida ``DATABASE_URL`` y la devuelve con el controlador async ``asyncpg`` (ATT-3, R2).
+
+    Solo se admite PostgreSQL: el registro inalterable depende de permisos y disparadores que
+    otros motores no tienen (ADR-0008).
+    """
+    if url is None or not str(url).strip():
+        raise ValueError(
+            "Falta DATABASE_URL. Copia backend/.env.example a backend/.env y define la conexión "
+            "a PostgreSQL."
+        )
+    parsed = make_url(str(url).strip())
+    backend_name, _, driver = parsed.drivername.partition("+")
+    if backend_name not in ("postgresql", "postgres"):
+        raise ValueError(
+            f"Solo se admite PostgreSQL en DATABASE_URL (se recibió '{backend_name}'). "
+            "Ver ADR-0008."
+        )
+    if driver not in ("", "asyncpg", "psycopg2", "psycopg"):
+        raise ValueError(f"Controlador de PostgreSQL no admitido: {parsed.drivername}")
+    parsed = parsed.set(drivername="postgresql+asyncpg")
+    # Algunos proveedores agregan parámetros que asyncpg no entiende
+    if "channel_binding" in parsed.query:
+        parsed = parsed.set(query={k: v for k, v in parsed.query.items() if k != "channel_binding"})
+    return parsed.render_as_string(hide_password=False)
 
 
 class Settings(BaseSettings):
@@ -23,6 +51,9 @@ class Settings(BaseSettings):
     # Server
     host: str = "0.0.0.0"
     port: int = 8000
+
+    # Base de datos (ATT-3): campo declarado, se valida con validate_database_url
+    database_url: str | None = None
 
     @property
     def backend_url(self) -> str:

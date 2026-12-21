@@ -27,22 +27,20 @@ async def check_database_health() -> bool:
 
 
 async def initialize_database():
-    """Initialize database and create tables"""
+    """Conecta a PostgreSQL y verifica que el esquema esté en la última migración (ATT-3).
+
+    No crea tablas: el esquema se crea con ``alembic upgrade head``. Con ``MGX_IGNORE_INIT_DB``
+    el backend no se conecta al arrancar (y por lo tanto tampoco verifica).
+    """
     if "MGX_IGNORE_INIT_DB" in os.environ:
-        logger.info("Ignore database initialization")
+        logger.info("MGX_IGNORE_INIT_DB: no se conecta a la base al arrancar")
         return
     start_time = time.time()
-    logger.debug("[DB_OP] Starting database initialization")
     try:
-        logger.info("🔧 Starting database initialization...")
         await db_manager.init_db()
-        logger.info("🔧 Database connection initialized, now creating tables if tables not exist...")
-        await db_manager.create_tables()
-        logger.info("🔧 Table creation completed")
-        logger.info("Database initialized successfully")
-        logger.debug(f"[DB_OP] Database initialization completed in {time.time() - start_time:.4f}s")
+        logger.debug("[DB_OP] Base inicializada en %.4fs", time.time() - start_time)
     except Exception as e:
-        logger.error(f"Failed to initialize database: {e}")
+        logger.error("No se pudo inicializar la base de datos: %s", e)
         raise
 
 

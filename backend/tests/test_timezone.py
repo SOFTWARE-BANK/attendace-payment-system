@@ -70,6 +70,9 @@ async def test_r5_2_misma_liquidacion_en_cualquier_zona_horaria(tz, make_databas
     assert r["check_out"] == "2027-01-05T23:30:00"  # última checada del mismo día
     assert r["log_count"] == 3  # las checadas del 4 y del 6 no cuentan
     assert r["late_minutes"] == 0
+    # 08:55 a 23:30 = 875 min, menos 60 de descanso; programado 9:00-18:00 menos 60 = 480
+    assert r["work_minutes"] == 815
+    assert r["overtime_minutes"] == 335
 
 
 _SCRIPT_ESCRITURAS = """

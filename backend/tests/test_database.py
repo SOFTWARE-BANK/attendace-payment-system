@@ -201,7 +201,8 @@ async def test_r3_3_get_db_no_crea_tablas(make_database):
         "        print('error', type(e).__name__)\n"
         "asyncio.run(main())\n"
     )
-    pg.run_python(code, vacia)
+    result = pg.run_python(code, vacia)
+    assert "error SchemaNotAtHeadError" in result.stdout, result.stdout + result.stderr
     rows = await _fetch(vacia, "SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
     assert rows == []
 
@@ -228,3 +229,47 @@ async def test_r5_1_carga_inicial_en_postgresql(make_database):
     assert motivos[0]["n"] == 8
     assert [r["year"] for r in parametros] == [2027, 2028, 2029, 2030]
     assert all(isinstance(r["hire_date"], date) for r in empleados)
+
+
+async def test_r4_7_no_borra_bases_con_conexiones_activas(pg_database):
+    """Otra sesión de pytest en curso conserva su base aunque no esté en ``keep``."""
+    from tests.conftest import DEV_DATABASE, SESSION_DB, TEST_DATABASE_URL
+
+    activa = pg.new_test_db_name("activa")
+    await pg.create_database(TEST_DATABASE_URL, activa, DEV_DATABASE)
+    url = pg.url_for(TEST_DATABASE_URL, activa)
+    conn = await asyncpg.connect(make_url(url).set(drivername="postgresql").render_as_string(False))
+    try:
+        removed = await pg.cleanup_orphans(
+            TEST_DATABASE_URL, keep={SESSION_DB}, dev_database=DEV_DATABASE
+        )
+        assert activa not in removed
+    finally:
+        await conn.close()
+        await pg.drop_database(TEST_DATABASE_URL, activa, DEV_DATABASE)
+
+
+async def test_r3_7_la_api_de_empleados_no_expone_columnas_de_pago(pg_database):
+    """BREAKING CHANGE de D-B: la API tampoco acepta ni devuelve los campos retirados."""
+    import httpx
+
+    from main import app
+
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+            resp = await c.post(
+                "/api/v1/entities/employees",
+                json={
+                    "emp_no": "P001",
+                    "name": "Sin pago",
+                    "department": "Ventas",
+                    "monthly_salary": 12345,
+                },
+            )
+            assert resp.status_code in (200, 201), resp.text
+            listado = await c.get("/api/v1/entities/employees", params={"limit": 50})
+    retirados = {"pay_type", "hourly_rate", "monthly_salary", "pay_cycle", "annual_leave_days"}
+    assert not retirados & set(resp.json())
+    for item in listado.json()["items"]:
+        assert not retirados & set(item)

@@ -50,7 +50,7 @@ El backend nunca corre migraciones solo: en producción las corre quien desplieg
 ## Plan de pruebas
 - **Unitarias (sin servidor):** `test_legal_review.py` y la validación pura de la URL (R2.2, R2.3).
 - **Integración (PostgreSQL temporal):** `test_api_legal.py` sin cambios en sus aserciones (R4.6), `test_database.py`, `test_timezone.py`.
-- **Contrato:** no cambia la API.
+- **Contrato:** cambia solo `/api/v1/entities/employees` (D-B); lo cubre `test_r3_7_la_api_de_empleados_no_expone_columnas_de_pago`.
 - **Verificación sin pytest:** R1 con `docker compose config` en el CI y revisión manual del archivo; R2.1 con una comparación en `test_database.py` que lee ambos `.env.example`.
 
 ## Riesgos

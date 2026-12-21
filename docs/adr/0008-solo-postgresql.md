@@ -14,6 +14,7 @@ El sistema usaba SQLite en desarrollo y PostgreSQL en producción, y creaba o re
 - **El esquema solo cambia con migraciones de Alembic** (`backend/alembic/versions/`). El backend no crea ni repara tablas; al conectar verifica que la base esté en la última migración y, si no, se detiene y pide `alembic upgrade head`.
 - Las pruebas de integración crean una base temporal `timeledger_test_*`, la migran y la borran.
 - El CI corre `alembic upgrade head` y `alembic check`: falla si un modelo cambia sin su migración.
+- Las columnas de fecha y hora con zona usan el tipo `UTCDateTime` (`backend/core/types.py`): una hora sin zona se etiqueta como UTC al guardarla o compararla, así que el resultado no depende de la zona horaria del servidor. Se prueba con UTC, México y Madrid.
 
 ## Consecuencias
 - Todo cambio de modelo lleva su migración en el mismo PR (clase Alto).

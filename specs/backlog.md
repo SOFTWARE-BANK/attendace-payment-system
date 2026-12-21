@@ -10,8 +10,8 @@ Documento rector: *Checador de asistencia LFT: requerimientos y arquitectura* (2
 
 | Tarea | Título | Clase | Estado / depende de |
 |---|---|---|---|
-| **ATT-2** | Frontend en Next.js y revisión de asistencia según la LFT 2027 | Alto | ✅ Hecha (spec en `ATT-2-nextjs-y-revision-lft/`, pendiente de aprobación) |
-| **ATT-3** | PostgreSQL como única base de datos: Docker Compose, migración base de Alembic (B-08), pruebas y CI sobre PostgreSQL | Alto | ✅ Hecha (spec en `ATT-3-postgresql/`) |
+| **ATT-2** | Frontend en Next.js y revisión de asistencia según la LFT 2027 | Alto | En revisión: rama `feat/ATT-2-nextjs-y-revision-lft`, PR pendiente |
+| **ATT-3** | PostgreSQL como única base de datos: Docker Compose, migración base de Alembic (B-08), pruebas y CI sobre PostgreSQL | Alto | En revisión: rama `chore/ATT-3-postgresql`, PR pendiente (spec en `ATT-3-postgresql/`) |
 | **ATT-4** | Registro inalterable: tabla de checadas de solo inserción con ID de evento único (H-01, B-03), sin `PUT`/`DELETE` en `access_logs`, bitácora (B-17) | Alto | ATT-3 |
 | **ATT-5** | Conector Hikvision por ISAPI (B-02) | Alto | ATT-4 y decisiones D-01 a D-03 del documento |
 | **ATT-6** | Autenticación y roles: empleado, supervisor, RH, administrador, con TOTP (B-01, H-07) | Alto | ATT-3 |

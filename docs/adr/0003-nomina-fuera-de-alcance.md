@@ -20,6 +20,6 @@ El sistema pasa a ser un **proveedor de horas validadas** (asistencia aprobada, 
 ## Consecuencias
 - El producto promete solo lo que hace; el README se corrige.
 - Se pierde la demostración del flujo completo hasta nómina. Para recuperar el código: `git show <commit-anterior-a-ATT-1>:backend/services/attendance_engine.py`.
-- Campos que nacieron para nómina y permanecen por ahora: `attendance_reasons.pay_effect`, `attendance_reasons.deduct_rate`, `employees.hourly_rate/monthly_salary/pay_type/pay_cycle` y `daily_attendances.offset_minutes`. Se decide su destino cuando se especifique la nómina (backlog B-10).
+- Campos que nacieron para nómina y permanecen por ahora: `attendance_reasons.pay_effect`, `attendance_reasons.deduct_rate`, `daily_attendances.offset_minutes`. *(Actualización ATT-3: las de `employees` se quitaron; ver ADR-0008 y decisión D-B.)*
 - La compensación de retardos con horas extra (`offset_late`) se conserva porque pertenece al banco de horas, pero su sentido final depende de la política de nómina (pregunta abierta).
-- Las migraciones de Alembic autogeneradas incluían las tablas de nómina; se retiraron y queda pendiente generar una migración base nueva (backlog B-08).
+- Las migraciones de Alembic autogeneradas incluían las tablas de nómina; se retiraron. *(Actualización ATT-3: la migración base nueva ya existe, `0001_esquema_base.py`; B-08 cerrado.)*

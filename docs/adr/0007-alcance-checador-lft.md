@@ -16,6 +16,6 @@ SJF MEX tendrá dos checadores: uno ligado a prenómina y este, que registra la 
 Con los arts. 66 y 68 el tiempo extra se paga; cambiarlo por descanso o usarlo para compensar retardos puede no sostenerse ante la autoridad. Queda fuera hasta que el asesor laboral diga lo contrario.
 
 ## Consecuencias
-- En bases existentes las tablas retiradas quedan sin uso hasta la migración base de Alembic (B-08). No se borran datos.
+- Las tablas retiradas no están en la migración base de ATT-3 (B-08 cerrado), así que una base nueva ya no las tiene.
 - Los campos `confirm_status`, `approval_id`, `leave_request_id`, `offset_minutes` y `locked` de `daily_attendances` quedan sin uso hasta el cierre de periodo (RH-05).
 - El código retirado se recupera del historial de git si hiciera falta.

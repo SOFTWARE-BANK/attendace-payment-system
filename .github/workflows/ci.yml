@@ -70,11 +70,26 @@ jobs:
           exit $fallo
 
   backend:
-    name: Backend (estilo y pruebas)
+    name: Backend (estilo, migraciones y pruebas)
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: timeledger
+          POSTGRES_PASSWORD: timeledger-ci
+          POSTGRES_DB: timeledger
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U timeledger"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgresql+asyncpg://timeledger:timeledger-ci@127.0.0.1:5432/timeledger
+      TEST_DATABASE_URL: postgresql+asyncpg://timeledger:timeledger-ci@127.0.0.1:5432/postgres
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -83,13 +98,17 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements-dev.txt
       - run: pip install -r requirements-dev.txt
-      - name: Estilo (informativo hasta cerrar ATT-2)
-        # El código heredado aún no pasa ruff. ATT-3 lo limpia; entonces se quita continue-on-error.
+      - name: Estilo (informativo hasta cerrar ATT-9)
+        # El código heredado aún no pasa ruff. ATT-9 lo limpia; entonces se quita continue-on-error.
         continue-on-error: true
         run: ruff check . && ruff format --check .
-      - name: Pruebas
-        # Código 5 = no se encontraron pruebas. Se tolera solo hasta que exista la primera (ATT-2).
-        run: pytest -q || [ $? -eq 5 ]
+      - name: Docker Compose válido
+        working-directory: .
+        run: docker compose --env-file .env.example config --quiet
+      - name: Migraciones completas y en sincronía con los modelos
+        run: alembic upgrade head && alembic check
+      - name: Pruebas sobre PostgreSQL
+        run: pytest -q
       - name: Dependencias vulnerables
         run: pip-audit -r requirements.txt
 

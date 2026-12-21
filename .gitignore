@@ -25,7 +25,9 @@ backend/logs/*
 
 # JavaScript dependencies and build output
 **/node_modules/
-frontend/dist/
+frontend/.next/
+frontend/next-env.d.ts
+frontend/out/
 frontend/.vite/
 
 # Package-manager artifacts generated accidentally

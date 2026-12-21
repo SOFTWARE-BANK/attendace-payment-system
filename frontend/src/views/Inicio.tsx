@@ -1,3 +1,5 @@
+'use client';
+
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -31,7 +33,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -43,13 +44,12 @@ const STATUS_COLORS: Record<string, string> = {
   late: 'hsl(28 84% 52%)',
   early_leave: 'hsl(45 82% 50%)',
   absent: 'hsl(0 72% 51%)',
-  leave: 'hsl(215 60% 55%)',
   holiday_work: 'hsl(265 55% 58%)',
   business_trip: 'hsl(200 12% 55%)',
 };
 
-export default function Index() {
-  const { t, lang, fmtMinutes, fmtCount, fmtTimes } = useI18n();
+export default function Inicio() {
+  const { t, fmtMinutes, fmtCount, fmtTimes } = useI18n();
   const [start, setStart] = useState(() => shiftDays(todayISO(), -13));
   const [end, setEnd] = useState(() => todayISO());
   const [data, setData] = useState<DashboardData | null>(null);
@@ -86,6 +86,7 @@ export default function Index() {
         Math.floor((new Date(end).getTime() - new Date(start).getTime()) / 86400000) + 1;
       const seeded = await callApi<{ inserted: number }>('/api/v1/attendance/seed_demo_logs', 'POST', {
         days: Math.max(1, spanDays),
+        end_date: end,
       });
       const settled = await callApi<{ created: number; updated: number }>(
         '/api/v1/attendance/settle_range',
@@ -123,7 +124,7 @@ export default function Index() {
 
   const pieData = useMemo(
     () =>
-      (['normal', 'late', 'early_leave', 'absent', 'leave', 'holiday_work'] as const)
+      (['normal', 'late', 'early_leave', 'absent', 'holiday_work'] as const)
         .map((code) => ({
           name: t(`status.${code}` as 'status.normal'),
           value: summary?.[code] ?? 0,
@@ -209,19 +210,13 @@ export default function Index() {
                 {
                   label: t('dash.kpi.records'),
                   value: fmtCount(summary?.total_records ?? 0),
-                  hint: t('dash.kpi.recordsHint', {
-                    a: fmtCount(summary?.confirmed ?? 0),
-                    b: fmtCount(summary?.pending_approvals ?? 0),
-                  }),
+                  hint: t('dash.kpi.recordsHint'),
                   icon: Users,
                 },
                 {
                   label: t('dash.kpi.late'),
                   value: fmtTimes(summary?.late ?? 0),
-                  hint: t('dash.kpi.lateHint', {
-                    a: fmtMinutes(summary?.late_minutes ?? 0),
-                    b: fmtMinutes(summary?.offset_minutes ?? 0),
-                  }),
+                  hint: t('dash.kpi.lateHint', { a: fmtMinutes(summary?.late_minutes ?? 0) }),
                   icon: Clock,
                 },
                 {
@@ -234,9 +229,9 @@ export default function Index() {
                   icon: Timer,
                 },
                 {
-                  label: t('dash.kpi.absLeave'),
-                  value: `${summary?.absent ?? 0} / ${summary?.leave ?? 0}`,
-                  hint: t('dash.kpi.absLeaveHint'),
+                  label: t('dash.kpi.absent'),
+                  value: fmtCount(summary?.absent ?? 0),
+                  hint: t('dash.kpi.absentHint'),
                   icon: AlertTriangle,
                 },
               ].map((kpi) => {
@@ -393,10 +388,9 @@ export default function Index() {
                       <TableHead className="text-right">{t('dash.th.records')}</TableHead>
                       <TableHead className="text-right">{t('dash.th.work')}</TableHead>
                       <TableHead className="text-right">{t('status.late')}</TableHead>
-                      <TableHead className="text-right">{t('dash.th.offset')}</TableHead>
                       <TableHead className="text-right">{t('dash.th.ot')}</TableHead>
                       <TableHead className="text-right">{t('dash.th.holiday')}</TableHead>
-                      <TableHead className="text-right">{t('dash.th.absLeave')}</TableHead>
+                      <TableHead className="text-right">{t('status.absent')}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -417,27 +411,16 @@ export default function Index() {
                             '—'
                           )}
                         </TableCell>
-                        <TableCell className="num text-right text-sm text-primary">
-                          {(e.offset_minutes ?? 0) > 0 ? fmtMinutes(e.offset_minutes) : '—'}
-                        </TableCell>
                         <TableCell className="num text-right text-sm">{fmtMinutes(e.overtime_minutes)}</TableCell>
                         <TableCell className="num text-right text-sm">{fmtMinutes(e.holiday_minutes)}</TableCell>
                         <TableCell className="num text-right text-sm">
-                          {e.absent_days} / {e.leave_days}
+                          {e.absent_days}
                         </TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
                 </Table>
-                <p className="mt-4 text-xs text-muted-foreground">
-                  {t('dash.footer', {
-                    a: fmtCount(summary?.confirmed ?? 0),
-                    b: fmtCount(summary?.pending_approvals ?? 0),
-                  })}
-                </p>
-                <Badge variant="outline" className="mt-3 text-[11px]">
-                  {lang === 'ko' ? '표시 언어: 한국어' : 'Idioma: Español'}
-                </Badge>
+                <p className="mt-4 text-xs text-muted-foreground">{t('dash.footer')}</p>
               </CardContent>
             </Card>
           </>

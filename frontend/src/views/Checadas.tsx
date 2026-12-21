@@ -1,3 +1,5 @@
+'use client';
+
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Loader2, RefreshCw, ScanFace, Upload } from 'lucide-react';
 import { toast } from 'sonner';
@@ -16,11 +18,11 @@ import { useSession } from '@/hooks/useSession';
 import { useI18n } from '@/lib/i18n';
 
 const SAMPLE = `[
-  { "employeeNo": "HK1004", "event_time": "2026-08-24T08:47:00", "event_type": "IN", "auth_mode": "face" },
-  { "employeeNo": "HK1004", "event_time": "2026-08-24T18:31:00", "event_type": "OUT", "auth_mode": "face" }
+  { "employeeNo": "HK1004", "event_time": "2027-01-04T08:47:00", "event_type": "IN", "auth_mode": "face" },
+  { "employeeNo": "HK1004", "event_time": "2027-01-04T18:31:00", "event_type": "OUT", "auth_mode": "face" }
 ]`;
 
-export default function AccessLogs() {
+export default function Checadas() {
   const { employees } = useSession();
   const { t, fmtCount } = useI18n();
   const [logs, setLogs] = useState<AccessLog[]>([]);

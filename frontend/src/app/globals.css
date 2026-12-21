@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -6,7 +6,7 @@
 
 @layer base {
   :root {
-    /* 뉴트럴은 hue 200 (차분한 블루그레이) 3~6% 채도로 통일 */
+    /* Neutros: tono 200 (gris azulado) con 3-6 % de saturación */
     --background: 200 20% 98%;
     --foreground: 200 28% 14%;
 
@@ -16,7 +16,7 @@
     --popover: 0 0% 100%;
     --popover-foreground: 200 28% 14%;
 
-    /* 딥 틸 - 신뢰감 있는 업무 시스템 색 */
+    /* Verde azulado profundo para el color principal */
     --primary: 187 62% 26%;
     --primary-foreground: 190 40% 97%;
 
@@ -101,7 +101,7 @@
 
   body {
     @apply bg-background text-foreground;
-    font-family: 'Manrope', 'Noto Sans KR', system-ui, sans-serif;
+    font-family: 'Manrope', system-ui, sans-serif;
     font-kerning: normal;
     text-wrap: pretty;
     -webkit-font-smoothing: antialiased;
@@ -124,6 +124,7 @@
   }
 
   .num {
+    white-space: nowrap;
     font-variant-numeric: tabular-nums;
   }
 }

@@ -1,5 +1,7 @@
+'use client';
+
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CalendarClock, History, Loader2, Lock, PencilLine, RefreshCw, Send, Split } from 'lucide-react';
+import { CalendarClock, History, Loader2, Lock, PencilLine, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import AppShell from '@/components/AppShell';
 import { Button } from '@/components/ui/button';
@@ -21,7 +23,6 @@ import {
 } from '@/components/ui/dialog';
 import {
   AttendanceReason,
-  CONFIRM_KEY,
   DAY_TYPE_KEY,
   DailyAttendance as DailyRow,
   STATUS_KEY,
@@ -42,7 +43,7 @@ function statusVariant(status?: string): 'default' | 'secondary' | 'destructive'
   return 'outline';
 }
 
-export default function DailyAttendancePage() {
+export default function Jornadas() {
   const { actor, employees } = useSession();
   const { t, fmtMinutes, fmtCount } = useI18n();
   const [workDate, setWorkDate] = useState(() => todayISO());
@@ -56,9 +57,6 @@ export default function DailyAttendancePage() {
   const [editOut, setEditOut] = useState('');
   const [editReason, setEditReason] = useState('');
   const [editNote, setEditNote] = useState('');
-  const [offsetTarget, setOffsetTarget] = useState<DailyRow | null>(null);
-  const [offsetMinutes, setOffsetMinutes] = useState('0');
-  const [offsetBalance, setOffsetBalance] = useState(0);
   const [historyRow, setHistoryRow] = useState<DailyRow | null>(null);
 
   const departments = useMemo(() => [...new Set(employees.map((e) => e.department))], [employees]);
@@ -96,7 +94,6 @@ export default function DailyAttendancePage() {
       late: filtered.filter((r) => (r.late_minutes ?? 0) > 0).length,
       absent: filtered.filter((r) => r.status === 'absent').length,
       overtime: filtered.reduce((sum, r) => sum + (r.overtime_minutes ?? 0), 0),
-      draft: filtered.filter((r) => (r.confirm_status ?? 'draft') === 'draft').length,
       locked: filtered.filter((r) => r.locked).length,
     };
   }, [filtered]);
@@ -119,33 +116,6 @@ export default function DailyAttendancePage() {
       await load(workDate);
     } catch (e) {
       toast.error(apiError(e, t('daily.settleFail')));
-    } finally {
-      setBusy('');
-    }
-  };
-
-  const submitClose = async () => {
-    if (!actor) {
-      toast.error(t('daily.needActor'));
-      return;
-    }
-    setBusy('submit');
-    try {
-      const result = await callApi<{ approval_id: number; doc_no: string; record_count: number }>(
-        '/api/v1/attendance/approval/submit_daily_close',
-        'POST',
-        {
-          work_date: workDate,
-          requester_emp_no: actor.emp_no,
-          department: deptFilter === 'all' ? null : deptFilter,
-        },
-      );
-      toast.success(t('daily.submitOk', { doc: result.doc_no }), {
-        description: t('daily.submitOkDesc', { n: fmtCount(result.record_count) }),
-      });
-      await load(workDate);
-    } catch (e) {
-      toast.error(apiError(e, t('daily.submitFail')));
     } finally {
       setBusy('');
     }
@@ -176,42 +146,6 @@ export default function DailyAttendancePage() {
       await load(workDate);
     } catch (e) {
       toast.error(apiError(e, t('daily.adjustFail')));
-    } finally {
-      setBusy('');
-    }
-  };
-
-  const openOffset = async (row: DailyRow) => {
-    setOffsetTarget(row);
-    const remaining = (row.late_minutes ?? 0) - (row.offset_minutes ?? 0);
-    setOffsetMinutes(String(Math.max(remaining, 0)));
-    try {
-      const result = await callApi<{ balance_minutes: number }>(
-        `/api/v1/attendance/overtime/balance?emp_no=${row.emp_no}`,
-        'GET',
-      );
-      setOffsetBalance(result.balance_minutes);
-    } catch {
-      setOffsetBalance(0);
-    }
-  };
-
-  const saveOffset = async () => {
-    if (!offsetTarget || !actor) return;
-    setBusy('offset');
-    try {
-      const result = await callApi<{ used_minutes: number; balance_after: number }>(
-        '/api/v1/attendance/overtime/offset_late',
-        'POST',
-        { attendance_id: offsetTarget.id, minutes: Number(offsetMinutes), actor_emp_no: actor.emp_no },
-      );
-      toast.success(t('daily.offsetOk', { n: result.used_minutes }), {
-        description: t('daily.offsetOkDesc', { a: fmtMinutes(result.balance_after) }),
-      });
-      setOffsetTarget(null);
-      await load(workDate);
-    } catch (e) {
-      toast.error(apiError(e, t('daily.offsetFail')));
     } finally {
       setBusy('');
     }
@@ -250,7 +184,7 @@ export default function DailyAttendancePage() {
             <div className="space-y-1.5">
               <Label className="text-xs">{t('common.department')}</Label>
               <Select value={deptFilter} onValueChange={setDeptFilter}>
-                <SelectTrigger className="w-40">
+                <SelectTrigger className="w-56">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -270,10 +204,6 @@ export default function DailyAttendancePage() {
                 <CalendarClock className="mr-1.5 h-4 w-4" />
               )}
               {t('daily.settleBtn')}
-            </Button>
-            <Button variant="secondary" onClick={() => void submitClose()} disabled={busy === 'submit' || stats.draft === 0}>
-              {busy === 'submit' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Send className="mr-1.5 h-4 w-4" />}
-              {t('daily.submitBtn', { n: fmtCount(stats.draft) })}
             </Button>
           </CardContent>
         </Card>
@@ -323,9 +253,8 @@ export default function DailyAttendancePage() {
                     <TableHead>{t('daily.th.fixed')}</TableHead>
                     <TableHead className="text-right">{t('daily.th.work')}</TableHead>
                     <TableHead className="text-right">{t('daily.th.otHoliday')}</TableHead>
-                    <TableHead className="text-right">{t('daily.th.lateOffset')}</TableHead>
+                    <TableHead className="text-right">{t('daily.th.late')}</TableHead>
                     <TableHead>{t('common.status')}</TableHead>
-                    <TableHead>{t('daily.th.approval')}</TableHead>
                     <TableHead className="text-right">{t('daily.th.action')}</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -364,9 +293,6 @@ export default function DailyAttendancePage() {
                         ) : (
                           '—'
                         )}
-                        {(r.offset_minutes ?? 0) > 0 ? (
-                          <span className="ml-1 text-primary">(-{fmtMinutes(r.offset_minutes)})</span>
-                        ) : null}
                       </TableCell>
                       <TableCell>
                         <Badge variant={statusVariant(r.status)}>
@@ -376,12 +302,6 @@ export default function DailyAttendancePage() {
                         {r.reason_code ? (
                           <div className="mt-1 text-[11px] text-muted-foreground">{r.reason_code}</div>
                         ) : null}
-                      </TableCell>
-                      <TableCell className="text-xs">
-                        <span className={r.locked ? 'font-medium text-primary' : 'text-muted-foreground'}>
-                          {t((CONFIRM_KEY[(r.confirm_status ?? 'draft') as keyof typeof CONFIRM_KEY] ??
-                            'confirm.draft') as TransKey)}
-                        </span>
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="flex justify-end gap-1">
@@ -394,16 +314,6 @@ export default function DailyAttendancePage() {
                           >
                             {r.locked ? <Lock className="h-3.5 w-3.5" /> : <PencilLine className="h-3.5 w-3.5" />}
                           </Button>
-                          {(r.late_minutes ?? 0) > (r.offset_minutes ?? 0) && !r.locked ? (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => void openOffset(r)}
-                              title={t('daily.offsetTip')}
-                            >
-                              <Split className="h-3.5 w-3.5" />
-                            </Button>
-                          ) : null}
                           {r.adjust_history && r.adjust_history !== '[]' ? (
                             <Button size="sm" variant="ghost" onClick={() => setHistoryRow(r)} title={t('daily.historyTip')}>
                               <History className="h-3.5 w-3.5" />
@@ -476,43 +386,6 @@ export default function DailyAttendancePage() {
             <Button onClick={() => void saveEdit()} disabled={busy === 'adjust'}>
               {busy === 'adjust' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : null}
               {t('daily.dlg.saveAdjust')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={offsetTarget !== null} onOpenChange={(open) => !open && setOffsetTarget(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('daily.dlg.offsetTitle', { name: offsetTarget?.employee_name ?? '' })}</DialogTitle>
-            <DialogDescription>
-              {t('daily.dlg.offsetDesc', {
-                a: fmtMinutes(offsetTarget?.late_minutes),
-                b: fmtMinutes((offsetTarget?.late_minutes ?? 0) - (offsetTarget?.offset_minutes ?? 0)),
-                c: fmtMinutes(offsetBalance),
-              })}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-1.5">
-            <Label htmlFor="offm" className="text-xs">
-              {t('daily.dlg.offsetLabel')}
-            </Label>
-            <Input
-              id="offm"
-              type="number"
-              min={1}
-              value={offsetMinutes}
-              onChange={(e) => setOffsetMinutes(e.target.value)}
-            />
-            <p className="text-xs text-muted-foreground">{t('daily.dlg.offsetHint')}</p>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setOffsetTarget(null)}>
-              {t('common.cancel')}
-            </Button>
-            <Button onClick={() => void saveOffset()} disabled={busy === 'offset' || offsetBalance <= 0}>
-              {busy === 'offset' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : null}
-              {t('daily.dlg.offsetRun')}
             </Button>
           </DialogFooter>
         </DialogContent>

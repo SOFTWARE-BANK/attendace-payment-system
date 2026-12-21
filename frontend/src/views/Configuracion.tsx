@@ -1,3 +1,5 @@
+'use client';
+
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -23,9 +25,7 @@ import {
 import {
   AttendanceReason,
   CATEGORY_KEY,
-  CYCLE_KEY,
   Employee,
-  PAY_EFFECT_KEY,
   ROLE_KEY,
   apiError,
   createEntity,
@@ -36,9 +36,9 @@ import {
 import { useSession } from '@/hooks/useSession';
 import { TransKey, useI18n } from '@/lib/i18n';
 
-export default function MasterSettings() {
+export default function Configuracion() {
   const { reload } = useSession();
-  const { t, fmtMoney } = useI18n();
+  const { t } = useI18n();
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [reasons, setReasons] = useState<AttendanceReason[]>([]);
   const [loading, setLoading] = useState(true);
@@ -48,9 +48,6 @@ export default function MasterSettings() {
     code: '',
     name: '',
     category: 'late',
-    pay_effect: 'deduct',
-    deduct_rate: '1',
-    offsettable: true,
     description: '',
   });
 
@@ -83,10 +80,6 @@ export default function MasterSettings() {
         department: editEmp.department,
         position: editEmp.position,
         role: editEmp.role,
-        pay_type: editEmp.pay_type,
-        hourly_rate: Number(editEmp.hourly_rate ?? 0),
-        monthly_salary: Number(editEmp.monthly_salary ?? 0),
-        pay_cycle: editEmp.pay_cycle,
         std_start: editEmp.std_start,
         std_end: editEmp.std_end,
         break_minutes: Number(editEmp.break_minutes ?? 60),
@@ -116,10 +109,7 @@ export default function MasterSettings() {
         code: newReason.code.trim().toUpperCase(),
         name: newReason.name.trim(),
         category: newReason.category,
-        pay_effect: newReason.pay_effect,
-        deduct_rate: Number(newReason.deduct_rate),
         requires_approval: true,
-        offsettable: newReason.offsettable,
         sort_order: reasons.length + 1,
         description: newReason.description,
         active: true,
@@ -129,9 +119,6 @@ export default function MasterSettings() {
         code: '',
         name: '',
         category: 'late',
-        pay_effect: 'deduct',
-        deduct_rate: '1',
-        offsettable: true,
         description: '',
       });
       await load();
@@ -164,12 +151,8 @@ export default function MasterSettings() {
 
   const roleLabel = (role?: string | null) =>
     t((ROLE_KEY[(role ?? 'employee') as keyof typeof ROLE_KEY] ?? 'role.employee') as TransKey);
-  const cycleLabel = (cycle?: string | null) =>
-    t((CYCLE_KEY[(cycle ?? 'monthly') as keyof typeof CYCLE_KEY] ?? 'cycle.monthly') as TransKey);
   const categoryLabel = (cat?: string | null) =>
     t((CATEGORY_KEY[(cat ?? 'etc') as keyof typeof CATEGORY_KEY] ?? 'category.etc') as TransKey);
-  const payEffectLabel = (effect?: string | null) =>
-    t((PAY_EFFECT_KEY[(effect ?? 'paid') as keyof typeof PAY_EFFECT_KEY] ?? 'payEffect.paid') as TransKey);
 
   return (
     <AppShell
@@ -209,8 +192,6 @@ export default function MasterSettings() {
                       <TableHead>{t('set.th.role')}</TableHead>
                       <TableHead>{t('set.th.stdWork')}</TableHead>
                       <TableHead className="text-right">{t('set.th.graceBreak')}</TableHead>
-                      <TableHead>{t('set.th.pay')}</TableHead>
-                      <TableHead>{t('set.th.cycle')}</TableHead>
                       <TableHead>{t('set.th.terminal')}</TableHead>
                       <TableHead className="text-right">{t('common.edit')}</TableHead>
                     </TableRow>
@@ -221,11 +202,11 @@ export default function MasterSettings() {
                         <TableCell>
                           <div className="font-medium">{e.name}</div>
                           <div className="text-xs text-muted-foreground">
-                            {e.emp_no} · {e.department} {e.position}
+                            {e.emp_no} · {e.department}{e.position ? ` · ${e.position}` : ''}
                           </div>
                         </TableCell>
                         <TableCell>
-                          <Badge variant={e.role === 'ceo' ? 'default' : 'outline'}>{roleLabel(e.role)}</Badge>
+                          <Badge variant="outline">{roleLabel(e.role)}</Badge>
                         </TableCell>
                         <TableCell className="num text-sm">
                           {e.std_start} ~ {e.std_end}
@@ -233,12 +214,6 @@ export default function MasterSettings() {
                         <TableCell className="num text-right text-sm">
                           {e.grace_minutes ?? 0} / {e.break_minutes ?? 60}
                         </TableCell>
-                        <TableCell className="num text-sm">
-                          {e.pay_type === 'monthly'
-                            ? t('set.payMonthly', { a: fmtMoney(e.monthly_salary ?? 0) })
-                            : t('set.payHourly', { a: fmtMoney(e.hourly_rate ?? 0) })}
-                        </TableCell>
-                        <TableCell className="text-sm">{cycleLabel(e.pay_cycle)}</TableCell>
                         <TableCell className="num text-xs text-muted-foreground">{e.terminal_user_id}</TableCell>
                         <TableCell className="text-right">
                           <Button size="sm" variant="ghost" onClick={() => setEditEmp({ ...e })}>
@@ -305,48 +280,6 @@ export default function MasterSettings() {
                       </SelectContent>
                     </Select>
                   </div>
-                  <div className="space-y-1.5">
-                    <Label className="text-xs">{t('set.reasonPayEffect')}</Label>
-                    <Select
-                      value={newReason.pay_effect}
-                      onValueChange={(v) => setNewReason({ ...newReason, pay_effect: v })}
-                    >
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {Object.keys(PAY_EFFECT_KEY).map((k) => (
-                          <SelectItem key={k} value={k}>
-                            {payEffectLabel(k)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="rd" className="text-xs">
-                    {t('set.reasonDeductRate')}
-                  </Label>
-                  <Input
-                    id="rd"
-                    type="number"
-                    step="0.1"
-                    min="0"
-                    max="1"
-                    value={newReason.deduct_rate}
-                    onChange={(e) => setNewReason({ ...newReason, deduct_rate: e.target.value })}
-                  />
-                </div>
-                <div className="flex items-center gap-2">
-                  <Switch
-                    id="ro"
-                    checked={newReason.offsettable}
-                    onCheckedChange={(v) => setNewReason({ ...newReason, offsettable: v })}
-                  />
-                  <Label htmlFor="ro" className="text-xs">
-                    {t('set.reasonOffsettable')}
-                  </Label>
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="rdesc" className="text-xs">
@@ -384,9 +317,7 @@ export default function MasterSettings() {
                         <TableHead>{t('set.th.code')}</TableHead>
                         <TableHead>{t('set.th.label')}</TableHead>
                         <TableHead>{t('set.th.category')}</TableHead>
-                        <TableHead>{t('set.th.payEffect')}</TableHead>
-                        <TableHead className="text-right">{t('set.th.deductRate')}</TableHead>
-                        <TableHead>{t('set.th.offset')}</TableHead>
+                        <TableHead>{t('set.th.description')}</TableHead>
                         <TableHead>{t('set.th.use')}</TableHead>
                         <TableHead className="text-right">{t('set.th.delete')}</TableHead>
                       </TableRow>
@@ -397,15 +328,7 @@ export default function MasterSettings() {
                           <TableCell className="num text-xs text-muted-foreground">{r.code}</TableCell>
                           <TableCell className="font-medium">{r.name}</TableCell>
                           <TableCell className="text-sm">{categoryLabel(r.category)}</TableCell>
-                          <TableCell className="text-sm">{payEffectLabel(r.pay_effect)}</TableCell>
-                          <TableCell className="num text-right text-sm">{r.deduct_rate ?? 0}</TableCell>
-                          <TableCell>
-                            {r.offsettable ? (
-                              <Badge variant="secondary">{t('set.offsetAllowed')}</Badge>
-                            ) : (
-                              <span className="text-xs text-muted-foreground">—</span>
-                            )}
-                          </TableCell>
+                          <TableCell className="text-xs text-muted-foreground">{r.description}</TableCell>
                           <TableCell>
                             <Switch checked={r.active !== false} onCheckedChange={(v) => void toggleReason(r, v)} />
                           </TableCell>
@@ -506,59 +429,6 @@ export default function MasterSettings() {
                     type="number"
                     value={editEmp.break_minutes ?? 60}
                     onChange={(e) => setEditEmp({ ...editEmp, break_minutes: Number(e.target.value) })}
-                  />
-                </div>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label className="text-xs">{t('set.dlg.payType')}</Label>
-                  <Select
-                    value={editEmp.pay_type ?? 'monthly'}
-                    onValueChange={(v) => setEditEmp({ ...editEmp, pay_type: v })}
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="hourly">{t('set.dlg.payTypeHourly')}</SelectItem>
-                      <SelectItem value="monthly">{t('set.dlg.payTypeMonthly')}</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs">{t('set.dlg.payCycle')}</Label>
-                  <Select
-                    value={editEmp.pay_cycle ?? 'monthly'}
-                    onValueChange={(v) => setEditEmp({ ...editEmp, pay_cycle: v })}
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {Object.keys(CYCLE_KEY).map((k) => (
-                        <SelectItem key={k} value={k}>
-                          {cycleLabel(k)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label className="text-xs">{t('set.dlg.hourlyRate')}</Label>
-                  <Input
-                    type="number"
-                    value={editEmp.hourly_rate ?? 0}
-                    onChange={(e) => setEditEmp({ ...editEmp, hourly_rate: Number(e.target.value) })}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs">{t('set.dlg.monthlySalary')}</Label>
-                  <Input
-                    type="number"
-                    value={editEmp.monthly_salary ?? 0}
-                    onChange={(e) => setEditEmp({ ...editEmp, monthly_salary: Number(e.target.value) })}
                   />
                 </div>
               </div>

@@ -4,7 +4,7 @@
 - **Requerimientos del documento rector:** ADR-005 *del documento rector* (PostgreSQL también en desarrollo y pruebas), RNF-01 (base para el registro inalterable de ATT-4), §11 Tecnologías, §15.1 Despliegue. Documento: *Checador de asistencia LFT: requerimientos y arquitectura* v0.1 (20/12/2026).
 - **Línea base afectada:** R-MAE-4 (carga de datos de ejemplo), R-MAE-5 (crear o reparar tablas sin migraciones), R-ING sobre la hora de las checadas (`ingesta-lectores.md`).
 - **Depende de:** ATT-2. La rama sale de `feat/ATT-2-nextjs-y-revision-lft` y no de `main`: es una excepción al contrato (FLUJO §7) que el líder técnico debe autorizar por escrito en el PR (FLUJO §15).
-- **Autor:** Angel Ezequiel Lozano Flores (con Claude)   **Revisión en frío:** `revisor-frio`, 21/12/2026 (hallazgos atendidos en esta versión)   **Aprobó:** _pendiente_
+- **Autor:** Angel Ezequiel Lozano Flores (con Claude)   **Revisión en frío:** `revisor-frio`, 21/12/2026 (hallazgos atendidos en esta versión)   **Aprobó:** Angel Ezequiel Lozano Flores, 21/12/2026 (spec, rama sobre ATT-2 y cambio a FLUJO; si el líder técnico es otra persona, debe ratificarlo en el PR)
 
 ## Contexto
 Hoy el sistema usa SQLite en desarrollo y crea las tablas al arrancar con `create_all`, incluso de forma perezosa desde `get_db`. El registro inalterable (ATT-4) necesita permisos por tabla y disparadores que solo tiene PostgreSQL, y el ADR-005 del documento rector pide que desarrollo y pruebas usen el mismo motor que producción. Alembic está instalado pero no tiene migraciones, y su `env.py` no espera a la migración cuando ya hay un event loop corriendo.
@@ -59,9 +59,10 @@ Hoy el sistema usa SQLite en desarrollo y crea las tablas al arrancar con `creat
 ## Cambios al contrato del repositorio
 Este PR actualiza `docs/FLUJO_DE_DESARROLLO.md` (§1.7, §6, §10.2, §10.3, §11 y §12) para reflejar PostgreSQL y la nueva numeración de ruff y openapi (ATT-9). **Por FLUJO (línea 8), ese archivo solo cambia con aprobación explícita del líder técnico en el PR.**
 
-## Decisiones abiertas (antes de aprobar)
-- **D-A.** ¿Existe alguna base PostgreSQL ya creada con `create_all` (en un servidor o en el equipo de alguien)? Si no existe, se declara aquí con fecha y nombre de quien lo confirma. Si existe, se usa el procedimiento `alembic stamp head` del diseño.
-- **D-B.** Las columnas de nómina y vacaciones de `employees` (`pay_type`, `hourly_rate`, `monthly_salary`, `pay_cycle`, `annual_leave_days`), ¿se quitan del modelo antes de la migración base o quedan congeladas en ella?
+## Decisiones (resueltas el 21/12/2026)
+- **D-A.** No existe ninguna base PostgreSQL creada (confirma Angel Ezequiel Lozano Flores, 21/12/2026). No hace falta `alembic stamp`.
+- **D-B.** Las columnas de nómina y vacaciones de `employees` (`pay_type`, `hourly_rate`, `monthly_salary`, `pay_cycle`, `annual_leave_days`) **se quitan del modelo** antes de generar la migración base (ADR-0003, ADR-0007).
+- **R3.7** (por D-B) La tabla `employees` de la migración base no debe tener columnas de pago ni de vacaciones.
 
 ## Criterios de aceptación
 - [ ] `docker compose up -d db` levanta PostgreSQL 16 sano en `127.0.0.1:5432`; `docker compose config` es válido.

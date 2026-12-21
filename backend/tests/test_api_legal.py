@@ -1,6 +1,6 @@
 """Pruebas de integración de ATT-2: parámetros legales, revisión semanal y retiro de módulos.
 
-Usan la aplicación real con una base SQLite temporal (ver conftest.py).
+Usan la aplicación real con una base PostgreSQL temporal migrada a ``head`` (ver conftest.py).
 """
 
 from datetime import date
@@ -17,7 +17,7 @@ H = 60
 
 
 @pytest_asyncio.fixture
-async def client():
+async def client(pg_database):
     async with app.router.lifespan_context(app):
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:

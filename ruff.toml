@@ -9,6 +9,8 @@ ignore = ["S101"]  # assert permitido (pruebas)
 "**/tests/**" = ["S"]
 # Migraciones generadas por Alembic: los nombres de índices hacen líneas largas
 "**/alembic/versions/**" = ["E501"]
+# Los modelos heredados usan nombres como Daily_attendances; renombrarlos es otra tarea
+"**/models/**" = ["N801"]
 
 [lint.flake8-bugbear]
 # Depends/Query de FastAPI son el patrón recomendado en parámetros por omisión

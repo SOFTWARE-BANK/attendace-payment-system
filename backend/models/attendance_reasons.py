@@ -1,6 +1,8 @@
-from core.database import Base
 from datetime import datetime
-from sqlalchemy import Boolean, Column, DateTime, Float, Integer, String
+
+from core.database import Base
+from core.types import UTCDateTime
+from sqlalchemy import Boolean, Column, Float, Integer, String
 
 
 class Attendance_reasons(Base):
@@ -18,5 +20,5 @@ class Attendance_reasons(Base):
     sort_order = Column(Integer, nullable=True)
     description = Column(String, nullable=True)
     active = Column(Boolean, nullable=True)
-    created_at = Column(DateTime(timezone=True), default=datetime.now)
-    updated_at = Column(DateTime(timezone=True), default=datetime.now, onupdate=datetime.now)
+    created_at = Column(UTCDateTime, default=datetime.now)
+    updated_at = Column(UTCDateTime, default=datetime.now, onupdate=datetime.now)

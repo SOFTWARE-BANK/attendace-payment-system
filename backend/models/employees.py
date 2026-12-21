@@ -1,7 +1,8 @@
 from datetime import datetime
 
 from core.database import Base
-from sqlalchemy import Boolean, Column, Date, DateTime, Integer, String
+from core.types import UTCDateTime
+from sqlalchemy import Boolean, Column, Date, Integer, String
 
 
 class Employees(Base):
@@ -23,5 +24,5 @@ class Employees(Base):
     terminal_user_id = Column(String, index=True, nullable=True)
     manager_emp_no = Column(String, nullable=True)
     active = Column(Boolean, nullable=True)
-    created_at = Column(DateTime(timezone=True), default=datetime.now)
-    updated_at = Column(DateTime(timezone=True), default=datetime.now, onupdate=datetime.now)
+    created_at = Column(UTCDateTime, default=datetime.now)
+    updated_at = Column(UTCDateTime, default=datetime.now, onupdate=datetime.now)

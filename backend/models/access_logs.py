@@ -1,6 +1,8 @@
-from core.database import Base
 from datetime import datetime
-from sqlalchemy import Column, Date, DateTime, Integer, String
+
+from core.database import Base
+from core.types import UTCDateTime
+from sqlalchemy import Column, Date, Integer, String
 
 
 class Access_logs(Base):
@@ -12,11 +14,11 @@ class Access_logs(Base):
     employee_name = Column(String, nullable=True)
     terminal_id = Column(String, index=True, nullable=True)
     device_name = Column(String, nullable=True)
-    event_time = Column(DateTime(timezone=True), nullable=False)
+    event_time = Column(UTCDateTime, nullable=False)
     event_date = Column(Date, nullable=True)
     event_type = Column(String, nullable=True)
     auth_mode = Column(String, nullable=True)
     source = Column(String, nullable=True)
     raw_payload = Column(String, nullable=True)
-    created_at = Column(DateTime(timezone=True), default=datetime.now)
-    updated_at = Column(DateTime(timezone=True), default=datetime.now, onupdate=datetime.now)
+    created_at = Column(UTCDateTime, default=datetime.now)
+    updated_at = Column(UTCDateTime, default=datetime.now, onupdate=datetime.now)

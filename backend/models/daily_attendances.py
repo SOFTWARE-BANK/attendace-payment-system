@@ -1,6 +1,8 @@
-from core.database import Base
 from datetime import datetime
-from sqlalchemy import Boolean, Column, Date, DateTime, Integer, String
+
+from core.database import Base
+from core.types import UTCDateTime
+from sqlalchemy import Boolean, Column, Date, Integer, String
 
 
 class Daily_attendances(Base):
@@ -13,10 +15,10 @@ class Daily_attendances(Base):
     department = Column(String, nullable=True)
     work_date = Column(Date, nullable=False)
     day_type = Column(String, nullable=True)
-    raw_check_in = Column(DateTime(timezone=True), nullable=True)
-    raw_check_out = Column(DateTime(timezone=True), nullable=True)
-    check_in = Column(DateTime(timezone=True), nullable=True)
-    check_out = Column(DateTime(timezone=True), nullable=True)
+    raw_check_in = Column(UTCDateTime, nullable=True)
+    raw_check_out = Column(UTCDateTime, nullable=True)
+    check_in = Column(UTCDateTime, nullable=True)
+    check_out = Column(UTCDateTime, nullable=True)
     log_count = Column(Integer, nullable=True)
     scheduled_minutes = Column(Integer, nullable=True)
     work_minutes = Column(Integer, nullable=True)
@@ -36,5 +38,5 @@ class Daily_attendances(Base):
     approval_id = Column(Integer, index=True, nullable=True)
     leave_request_id = Column(Integer, index=True, nullable=True)
     locked = Column(Boolean, nullable=True)
-    created_at = Column(DateTime(timezone=True), default=datetime.now)
-    updated_at = Column(DateTime(timezone=True), default=datetime.now, onupdate=datetime.now)
+    created_at = Column(UTCDateTime, default=datetime.now)
+    updated_at = Column(UTCDateTime, default=datetime.now, onupdate=datetime.now)

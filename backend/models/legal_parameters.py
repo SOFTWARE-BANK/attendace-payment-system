@@ -1,7 +1,8 @@
 from datetime import datetime
 
 from core.database import Base
-from sqlalchemy import Column, DateTime, Integer, String
+from core.types import UTCDateTime
+from sqlalchemy import Column, Integer, String
 
 
 class Legal_parameters(Base):  # noqa: N801 (convención de nombres de los modelos existentes)
@@ -25,5 +26,5 @@ class Legal_parameters(Base):  # noqa: N801 (convención de nombres de los model
     night_end = Column(String, nullable=False)
     mixed_night_max_minutes = Column(Integer, nullable=False)
     source = Column(String, nullable=True)
-    created_at = Column(DateTime(timezone=True), default=datetime.now)
-    updated_at = Column(DateTime(timezone=True), default=datetime.now, onupdate=datetime.now)
+    created_at = Column(UTCDateTime, default=datetime.now)
+    updated_at = Column(UTCDateTime, default=datetime.now, onupdate=datetime.now)

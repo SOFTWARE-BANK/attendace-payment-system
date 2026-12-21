@@ -1,6 +1,8 @@
-from models.base import Base
-from sqlalchemy import Column, DateTime, Integer, String
+from core.types import UTCDateTime
+from sqlalchemy import Column, Integer, String
 from sqlalchemy.sql import func
+
+from models.base import Base
 
 
 class User(Base):
@@ -10,8 +12,8 @@ class User(Base):
     email = Column(String(255), nullable=False)
     name = Column(String(255), nullable=True)
     role = Column(String(50), default="user", nullable=False)  # user/admin
-    created_at = Column(DateTime(timezone=True), server_default=func.now())
-    last_login = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(UTCDateTime, server_default=func.now())
+    last_login = Column(UTCDateTime, nullable=True)
 
 
 class OIDCState(Base):
@@ -21,5 +23,5 @@ class OIDCState(Base):
     state = Column(String(255), unique=True, index=True, nullable=False)
     nonce = Column(String(255), nullable=False)
     code_verifier = Column(String(255), nullable=False)
-    expires_at = Column(DateTime(timezone=True), nullable=False)
-    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    expires_at = Column(UTCDateTime, nullable=False)
+    created_at = Column(UTCDateTime, server_default=func.now())

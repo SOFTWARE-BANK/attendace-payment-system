@@ -1,32 +1,30 @@
-"""근태 집계 엔진.
+"""Motor de liquidación de asistencia.
 
-Hikvision 얼굴인식 단말기의 원시 출입기록(access_logs)에서 일자별 출근/퇴근 시간을
-자동 추출하고, 지각/조퇴/연장/휴일/야간 시간을 계산하여 daily_attendances에 정산한다.
-(급여 계산은 이 엔진의 책임이 아니다. specs/backlog.md 참조)
+Toma las checadas crudas de los lectores Hikvision (access_logs), obtiene la entrada y la
+salida de cada día y calcula minutos trabajados, retardo, salida anticipada, extra, nocturnos y
+de día de descanso en daily_attendances. No calcula dinero (ADR-004).
+La revisión contra los topes de la LFT vive en services/legal_review.py (ATT-2).
 """
 
 import json
 import logging
-from datetime import date, datetime, time, timedelta, timezone
-from typing import Any, Dict, List, Optional
-
-from sqlalchemy import select
+from datetime import UTC, date, datetime, time, timedelta
+from typing import Any
 
 from models.access_logs import Access_logs
 from models.daily_attendances import Daily_attendances
 from models.employees import Employees
-from models.leave_requests import Leave_requests
-from models.overtime_banks import Overtime_banks
-from models.weekend_work_requests import Weekend_work_requests
+from sqlalchemy import select
 
 logger = logging.getLogger(__name__)
 
-NIGHT_START = 22  # 야간근무 시작 (22시)
-NIGHT_END = 6  # 야간근무 종료 (06시)
+# Horario nocturno de la LFT (art. 60): de 20:00 a 06:00. ATT-2, R6.3.
+NIGHT_START = 20
+NIGHT_END = 6
 
 
-def parse_hhmm(value: Optional[str], fallback: str) -> time:
-    """'HH:MM' 문자열을 time 객체로 변환한다."""
+def parse_hhmm(value: str | None, fallback: str) -> time:
+    """Convierte 'HH:MM' en un objeto time."""
     raw = (value or fallback or "09:00").strip()
     try:
         parts = raw.split(":")
@@ -36,8 +34,8 @@ def parse_hhmm(value: Optional[str], fallback: str) -> time:
         return time(int(hh), int(mm))
 
 
-def to_naive(value: Optional[datetime]) -> Optional[datetime]:
-    """timezone 정보를 제거해 계산을 단순화한다."""
+def to_naive(value: datetime | None) -> datetime | None:
+    """Quita la zona horaria para simplificar el cálculo."""
     if value is None:
         return None
     if isinstance(value, str):
@@ -46,21 +44,21 @@ def to_naive(value: Optional[datetime]) -> Optional[datetime]:
         except ValueError:
             return None
     if value.tzinfo is not None:
-        value = value.astimezone(timezone.utc).replace(tzinfo=None)
+        value = value.astimezone(UTC).replace(tzinfo=None)
     return value
 
 
-def as_utc(value: Optional[datetime]) -> Optional[datetime]:
-    """저장 시 타임존 재해석을 막기 위해 벽시계 시각을 UTC 라벨로 고정한다."""
+def as_utc(value: datetime | None) -> datetime | None:
+    """Etiqueta la hora de pared como UTC para que no se reinterprete al guardar (ver H-09)."""
     if value is None:
         return None
     if value.tzinfo is None:
-        return value.replace(tzinfo=timezone.utc)
-    return value.astimezone(timezone.utc)
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
 
 
 def day_type_of(work_date: date) -> str:
-    """요일 기준 근무일 유형을 판정한다."""
+    """Tipo de día según el día de la semana (provisional hasta turnos, ATT-7)."""
     weekday = work_date.weekday()
     if weekday == 5:
         return "saturday"
@@ -70,7 +68,7 @@ def day_type_of(work_date: date) -> str:
 
 
 def night_minutes_between(start: datetime, end: datetime) -> int:
-    """22시~06시 구간에 포함된 야간 근무 분을 계산한다."""
+    """Minutos trabajados entre las 20:00 y las 06:00 (art. 60 LFT)."""
     if not start or not end or end <= start:
         return 0
     total = 0
@@ -85,13 +83,13 @@ def night_minutes_between(start: datetime, end: datetime) -> int:
 
 
 class AttendanceEngine:
-    """근태 정산 및 연장근무(Extra) 뱅크 계산 엔진."""
+    """Liquidación diaria de asistencia."""
 
     def __init__(self, db):
         self.db = db
 
-    # ------------------------------------------------------------------ 조회
-    async def load_employees(self, emp_nos: Optional[List[str]] = None) -> Dict[str, Employees]:
+    # ------------------------------------------------------------------ consulta
+    async def load_employees(self, emp_nos: list[str] | None = None) -> dict[str, Employees]:
         stmt = select(Employees)
         result = await self.db.execute(stmt)
         rows = result.scalars().all()
@@ -100,9 +98,9 @@ class AttendanceEngine:
             mapping = {k: v for k, v in mapping.items() if k in emp_nos}
         return mapping
 
-    # -------------------------------------------------------- 출퇴근 자동추출
-    async def extract_pairs(self, work_date: date) -> Dict[str, Dict[str, Any]]:
-        """당일 원시 출입기록에서 사번별 최초 입장/최종 퇴장을 추출한다."""
+    # --------------------------------------------- entrada y salida del día
+    async def extract_pairs(self, work_date: date) -> dict[str, dict[str, Any]]:
+        """Obtiene, por empleado, la primera entrada y la última salida del día."""
         start = datetime.combine(work_date, time(0, 0))
         end = start + timedelta(days=1)
         stmt = (
@@ -114,7 +112,7 @@ class AttendanceEngine:
         result = await self.db.execute(stmt)
         logs = result.scalars().all()
 
-        grouped: Dict[str, Dict[str, Any]] = {}
+        grouped: dict[str, dict[str, Any]] = {}
         for log in logs:
             event_time = to_naive(log.event_time)
             if event_time is None:
@@ -125,7 +123,7 @@ class AttendanceEngine:
             )
             bucket["count"] += 1
             etype = (log.event_type or "ACCESS").upper()
-            # IN 이벤트가 있으면 최초 IN, 없으면 전체 기록의 최초 시각을 출근으로 본다
+            # Entrada = primer IN; si no hay IN, la primera checada del día
             if etype == "IN" or bucket["first_in"] is None:
                 if bucket["first_in"] is None or event_time < bucket["first_in"]:
                     if etype != "OUT" or bucket["first_in"] is None:
@@ -136,20 +134,24 @@ class AttendanceEngine:
             if bucket["last_out"] is None or event_time > bucket["last_out"]:
                 bucket["last_out"] = event_time
         for bucket in grouped.values():
-            if bucket["first_in"] and bucket["last_out"] and bucket["last_out"] <= bucket["first_in"]:
+            if (
+                bucket["first_in"]
+                and bucket["last_out"]
+                and bucket["last_out"] <= bucket["first_in"]
+            ):
                 bucket["last_out"] = None
         return grouped
 
-    # ------------------------------------------------------------ 시간 계산
+    # ------------------------------------------------------------ cálculo
     def compute_metrics(
         self,
         employee: Employees,
         work_date: date,
-        check_in: Optional[datetime],
-        check_out: Optional[datetime],
+        check_in: datetime | None,
+        check_out: datetime | None,
         day_type: str,
-    ) -> Dict[str, Any]:
-        """출퇴근 시각을 기준으로 근무/지각/연장/야간 시간을 계산한다."""
+    ) -> dict[str, Any]:
+        """Calcula minutos trabajados, retardo, salida anticipada, extra y nocturnos."""
         std_start = parse_hhmm(employee.std_start, "09:00")
         std_end = parse_hhmm(employee.std_end, "18:00")
         break_minutes = employee.break_minutes if employee.break_minutes is not None else 60
@@ -192,8 +194,8 @@ class AttendanceEngine:
         metrics["overtime_minutes"] = max(worked - scheduled, 0)
         return metrics
 
-    def decide_status(self, metrics: Dict[str, Any], day_type: str, has_log: bool) -> str:
-        """계산 결과로 근태 상태를 자동 판정한다."""
+    def decide_status(self, metrics: dict[str, Any], day_type: str, has_log: bool) -> str:
+        """Propone el estado del día a partir del cálculo."""
         if not has_log:
             return "absent"
         if day_type in ("saturday", "sunday", "holiday"):
@@ -206,9 +208,11 @@ class AttendanceEngine:
             return "early_leave"
         return "normal"
 
-    # ------------------------------------------------------------- 일일 정산
-    async def settle_date(self, work_date: date, emp_nos: Optional[List[str]] = None) -> Dict[str, Any]:
-        """지정 일자의 근태를 자동 정산한다. 확정(잠금)된 레코드는 건드리지 않는다."""
+    # ------------------------------------------------------- liquidación diaria
+    async def settle_date(
+        self, work_date: date, emp_nos: list[str] | None = None
+    ) -> dict[str, Any]:
+        """Liquida un día. No toca los registros bloqueados."""
         employees = await self.load_employees(emp_nos)
         pairs = await self.extract_pairs(work_date)
         day_type = day_type_of(work_date)
@@ -216,9 +220,6 @@ class AttendanceEngine:
         existing_stmt = select(Daily_attendances).where(Daily_attendances.work_date == work_date)
         existing_result = await self.db.execute(existing_stmt)
         existing = {row.emp_no: row for row in existing_result.scalars().all()}
-
-        approved_leaves = await self._approved_leaves_on(work_date)
-        approved_weekend = await self._approved_weekend_on(work_date)
 
         created, updated, skipped = 0, 0, 0
         for emp_no, employee in employees.items():
@@ -232,14 +233,8 @@ class AttendanceEngine:
             raw_out = bucket.get("last_out")
             log_count = bucket.get("count", 0)
 
-            leave = approved_leaves.get(emp_no)
-            weekend = approved_weekend.get(emp_no)
-
-            if day_type == "weekday" and not raw_in and not leave:
-                # 평일 무기록 → 결근 후보
-                pass
-            if day_type != "weekday" and not raw_in and not weekend:
-                # 주말 무기록은 정산 대상에서 제외
+            if day_type != "weekday" and not raw_in:
+                # Día de descanso sin checadas: no se liquida
                 if record is None:
                     continue
 
@@ -248,29 +243,20 @@ class AttendanceEngine:
             reason_code = None
             reason_note = None
 
-            if leave is not None:
-                status = "leave"
-                reason_code = {"annual": "ANNUAL", "sick": "SICK", "converted": "CONVERTED_OFF"}.get(
-                    leave.leave_type, "ANNUAL"
-                )
-                reason_note = f"휴가 품의 #{leave.id} 승인 반영"
-                metrics["scheduled_minutes"] = metrics["scheduled_minutes"] or 480
-                metrics["late_minutes"] = 0
-                metrics["early_leave_minutes"] = 0
-            elif status == "absent":
+            if status == "absent":
                 reason_code = "ABSENT"
-                reason_note = "단말기 출입기록 없음"
+                reason_note = "Sin checadas en el lector"
             elif status == "holiday_work":
                 reason_code = "HOLIDAY_WORK"
-                reason_note = (
-                    f"휴일근무 신청 #{weekend.id} 대조 완료" if weekend else "휴일 출입기록 감지 (사전신청 없음)"
-                )
+                reason_note = "Checadas en día de descanso"
             elif status == "late":
                 reason_code = "LATE_TRAFFIC"
-                reason_note = f"지각 {metrics['late_minutes']}분 자동 판정"
+                reason_note = f"Retardo de {metrics['late_minutes']} min (propuesto)"
             elif status == "early_leave":
                 reason_code = "EARLY_LEAVE"
-                reason_note = f"조기퇴근 {metrics['early_leave_minutes']}분 자동 판정"
+                reason_note = (
+                    f"Salida anticipada de {metrics['early_leave_minutes']} min (propuesta)"
+                )
             else:
                 reason_code = "NORMAL"
 
@@ -287,7 +273,6 @@ class AttendanceEngine:
                 "status": status,
                 "confirm_status": "draft",
                 "locked": False,
-                "leave_request_id": leave.id if leave else None,
                 **metrics,
             }
 
@@ -301,19 +286,30 @@ class AttendanceEngine:
                 self.db.add(Daily_attendances(**payload))
                 created += 1
             else:
-                # 수동 조정된 확정시각은 유지한다
+                # Se conservan las horas ajustadas a mano
                 if not record.adjusted:
                     record.check_in = as_utc(raw_in)
                     record.check_out = as_utc(raw_out)
                     record.reason_code = reason_code
                     record.reason_note = reason_note
                 for key, value in payload.items():
-                    if key in ("check_in", "check_out", "reason_code", "reason_note", "adjusted", "adjust_history"):
+                    if key in (
+                        "check_in",
+                        "check_out",
+                        "reason_code",
+                        "reason_note",
+                        "adjusted",
+                        "adjust_history",
+                    ):
                         continue
                     setattr(record, key, value)
                 if record.adjusted and record.check_in:
                     manual = self.compute_metrics(
-                        employee, work_date, to_naive(record.check_in), to_naive(record.check_out), day_type
+                        employee,
+                        work_date,
+                        to_naive(record.check_in),
+                        to_naive(record.check_out),
+                        day_type,
                     )
                     for key, value in manual.items():
                         setattr(record, key, value)
@@ -332,120 +328,9 @@ class AttendanceEngine:
             "logs_matched": sum(v.get("count", 0) for v in pairs.values()),
         }
 
-    async def _approved_leaves_on(self, work_date: date) -> Dict[str, Leave_requests]:
-        stmt = (
-            select(Leave_requests)
-            .where(Leave_requests.status == "approved")
-            .where(Leave_requests.start_date <= work_date)
-            .where(Leave_requests.end_date >= work_date)
-        )
-        result = await self.db.execute(stmt)
-        return {row.emp_no: row for row in result.scalars().all()}
-
-    async def _approved_weekend_on(self, work_date: date) -> Dict[str, Weekend_work_requests]:
-        stmt = (
-            select(Weekend_work_requests)
-            .where(Weekend_work_requests.status == "approved")
-            .where(Weekend_work_requests.work_date == work_date)
-        )
-        result = await self.db.execute(stmt)
-        return {row.emp_no: row for row in result.scalars().all()}
-
-    # ------------------------------------------------------- Extra 근무 상계
-    async def overtime_balance(self, emp_no: str) -> int:
-        """연장근무 적립 잔여 시간(분)을 계산한다."""
-        result = await self.db.execute(
-            select(Overtime_banks)
-            .where(Overtime_banks.emp_no == emp_no)
-            .where(Overtime_banks.status != "rejected")
-        )
-        return sum((row.minutes or 0) for row in result.scalars().all())
-
-    async def earn_overtime(self, work_date: date) -> Dict[str, Any]:
-        """최종승인된 근태의 연장/휴일 근무시간을 Extra 뱅크에 적립한다."""
-        result = await self.db.execute(
-            select(Daily_attendances)
-            .where(Daily_attendances.work_date == work_date)
-            .where(Daily_attendances.confirm_status == "ceo_approved")
-        )
-        records = result.scalars().all()
-
-        existing = await self.db.execute(
-            select(Overtime_banks)
-            .where(Overtime_banks.txn_type == "earn")
-            .where(Overtime_banks.source_date == work_date)
-        )
-        already = {row.emp_no for row in existing.scalars().all()}
-
-        earned = 0
-        for record in records:
-            if record.emp_no in already:
-                continue
-            minutes = (record.overtime_minutes or 0) + (record.holiday_minutes or 0)
-            if minutes <= 0:
-                continue
-            balance = await self.overtime_balance(record.emp_no)
-            self.db.add(
-                Overtime_banks(
-                    emp_no=record.emp_no,
-                    employee_name=record.employee_name,
-                    department=record.department,
-                    txn_type="earn",
-                    txn_date=date.today(),
-                    source_date=work_date,
-                    minutes=minutes,
-                    balance_after=balance + minutes,
-                    status="approved",
-                    note=f"{work_date.isoformat()} 연장/휴일 근무 적립",
-                )
-            )
-            earned += 1
-        await self.db.commit()
-        return {"earned_records": earned, "work_date": work_date.isoformat()}
-
-    async def offset_late(self, attendance_id: int, minutes: int, actor: str) -> Dict[str, Any]:
-        """지각 급여삭감을 Extra 근무시간으로 상계 처리한다."""
-        record = await self.db.get(Daily_attendances, attendance_id)
-        if record is None:
-            raise ValueError("근태 레코드를 찾을 수 없습니다.")
-        if record.locked:
-            raise ValueError("최종 승인되어 잠긴 근태는 상계할 수 없습니다.")
-        remaining_late = (record.late_minutes or 0) - (record.offset_minutes or 0)
-        if remaining_late <= 0:
-            raise ValueError("상계 가능한 지각 시간이 없습니다.")
-        balance = await self.overtime_balance(record.emp_no)
-        use = min(minutes, remaining_late, balance)
-        if use <= 0:
-            raise ValueError(f"적립 잔여시간이 부족합니다. (잔여 {balance}분)")
-
-        record.offset_minutes = (record.offset_minutes or 0) + use
-        record.reason_note = f"{record.reason_note or ''} / Extra {use}분 상계".strip(" /")
-        self.db.add(
-            Overtime_banks(
-                emp_no=record.emp_no,
-                employee_name=record.employee_name,
-                department=record.department,
-                txn_type="offset_late",
-                txn_date=date.today(),
-                source_date=record.work_date,
-                minutes=-use,
-                balance_after=balance - use,
-                target_attendance_id=record.id,
-                status="approved",
-                note=f"{actor} 처리 · 지각 {use}분 상계",
-            )
-        )
-        await self.db.commit()
-        return {
-            "attendance_id": record.id,
-            "offset_minutes": record.offset_minutes,
-            "used_minutes": use,
-            "balance_after": balance - use,
-        }
-
-    # ------------------------------------------------------------- 대시보드
-    async def dashboard(self, period_start: date, period_end: date) -> Dict[str, Any]:
-        """팀별/직원별 근태 대시보드 집계를 생성한다."""
+    # ------------------------------------------------------------- tablero
+    async def dashboard(self, period_start: date, period_end: date) -> dict[str, Any]:
+        """Resumen del tablero por departamento y empleado."""
         stmt = (
             select(Daily_attendances)
             .where(Daily_attendances.work_date >= period_start)
@@ -460,18 +345,14 @@ class AttendanceEngine:
             "late": 0,
             "early_leave": 0,
             "absent": 0,
-            "leave": 0,
             "holiday_work": 0,
             "overtime_minutes": 0,
             "holiday_minutes": 0,
             "late_minutes": 0,
-            "offset_minutes": 0,
-            "pending_approvals": 0,
-            "confirmed": 0,
         }
-        by_dept: Dict[str, Dict[str, Any]] = {}
-        by_emp: Dict[str, Dict[str, Any]] = {}
-        trend: Dict[str, Dict[str, Any]] = {}
+        by_dept: dict[str, dict[str, Any]] = {}
+        by_emp: dict[str, dict[str, Any]] = {}
+        trend: dict[str, dict[str, Any]] = {}
 
         for r in records:
             status = r.status or "normal"
@@ -480,13 +361,8 @@ class AttendanceEngine:
             summary["overtime_minutes"] += r.overtime_minutes or 0
             summary["holiday_minutes"] += r.holiday_minutes or 0
             summary["late_minutes"] += r.late_minutes or 0
-            summary["offset_minutes"] += r.offset_minutes or 0
-            if r.confirm_status == "ceo_approved":
-                summary["confirmed"] += 1
-            elif r.confirm_status in ("submitted", "manager_approved"):
-                summary["pending_approvals"] += 1
 
-            dept = r.department or "미지정"
+            dept = r.department or "Sin departamento"
             d = by_dept.setdefault(
                 dept,
                 {
@@ -495,7 +371,6 @@ class AttendanceEngine:
                     "normal": 0,
                     "late": 0,
                     "absent": 0,
-                    "leave": 0,
                     "holiday_work": 0,
                     "overtime_minutes": 0,
                     "late_minutes": 0,
@@ -519,33 +394,32 @@ class AttendanceEngine:
                     "holiday_minutes": 0,
                     "late_count": 0,
                     "late_minutes": 0,
-                    "offset_minutes": 0,
                     "absent_days": 0,
-                    "leave_days": 0,
                 },
             )
             e["records"] += 1
             e["work_minutes"] += r.work_minutes or 0
             e["overtime_minutes"] += r.overtime_minutes or 0
             e["holiday_minutes"] += r.holiday_minutes or 0
-            e["offset_minutes"] += r.offset_minutes or 0
             if (r.late_minutes or 0) > 0:
                 e["late_count"] += 1
                 e["late_minutes"] += r.late_minutes or 0
             if status == "absent":
                 e["absent_days"] += 1
-            if status == "leave":
-                e["leave_days"] += 1
 
             key = r.work_date.isoformat()
-            t = trend.setdefault(key, {"date": key, "normal": 0, "late": 0, "absent": 0, "overtime_minutes": 0})
+            t = trend.setdefault(
+                key, {"date": key, "normal": 0, "late": 0, "absent": 0, "overtime_minutes": 0}
+            )
             if status in t:
                 t[status] += 1
             t["overtime_minutes"] += r.overtime_minutes or 0
 
         for d in by_dept.values():
             d["attendance_rate"] = (
-                round((d["normal"] + d["leave"] + d["holiday_work"]) / d["records"] * 100, 1) if d["records"] else 0
+                round((d["normal"] + d["holiday_work"]) / d["records"] * 100, 1)
+                if d["records"]
+                else 0
             )
 
         return {
@@ -557,9 +431,9 @@ class AttendanceEngine:
             "trend": sorted(trend.values(), key=lambda x: x["date"]),
         }
 
-    # ------------------------------------------------------ 조정 이력 유틸
+    # ------------------------------------------------ historial de ajustes
     @staticmethod
-    def append_history(raw: Optional[str], entry: Dict[str, Any]) -> str:
+    def append_history(raw: str | None, entry: dict[str, Any]) -> str:
         try:
             history = json.loads(raw) if raw else []
             if not isinstance(history, list):

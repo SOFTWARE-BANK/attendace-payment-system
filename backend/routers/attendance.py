@@ -1,87 +1,50 @@
-"""근태 집계/정산/전자결재/휴가/연장근무 커스텀 API."""
+"""API de dominio de asistencia: ingesta de checadas, liquidación diaria, ajustes y tablero.
+
+Desde ATT-2 ya no incluye aprobaciones, vacaciones, trabajo en fin de semana ni banco de horas
+(fuera de alcance según el documento de requerimientos, §2.3). La revisión contra la LFT está en
+``routers/legal.py``.
+"""
 
 import json
 import logging
 from datetime import date, datetime, timedelta
-from typing import Any, Dict, List, Optional
-
-from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
-from sqlalchemy import delete, select
-from sqlalchemy.ext.asyncio import AsyncSession
+from typing import Any
 
 from core.database import get_db
+from fastapi import APIRouter, Depends, HTTPException
 from models.access_logs import Access_logs
 from models.daily_attendances import Daily_attendances
 from models.employees import Employees
-from models.leave_balances import Leave_balances
-from models.leave_requests import Leave_requests
-from models.overtime_banks import Overtime_banks
-from models.weekend_work_requests import Weekend_work_requests
-from services.approval_flow import ApprovalFlowService
+from pydantic import BaseModel
 from services.attendance_engine import AttendanceEngine, as_utc, day_type_of, to_naive
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/attendance", tags=["attendance"])
 
 
-# --------------------------------------------------------------- 스키마
+# --------------------------------------------------------------- esquemas
 class ImportLogsRequest(BaseModel):
-    records: List[Dict[str, Any]]
-    terminal_id: Optional[str] = "HIK-MAIN-01"
-    device_name: Optional[str] = "Hikvision 얼굴인식 단말기"
-    source: Optional[str] = "upload"
+    records: list[dict[str, Any]]
+    terminal_id: str | None = "HIK-MAIN-01"
+    device_name: str | None = "Lector Hikvision"
+    source: str | None = "upload"
 
 
 class SettleRequest(BaseModel):
     work_date: date
-    emp_nos: Optional[List[str]] = None
+    emp_nos: list[str] | None = None
 
 
 class AdjustRequest(BaseModel):
     attendance_id: int
-    check_in: Optional[datetime] = None
-    check_out: Optional[datetime] = None
-    reason_code: Optional[str] = None
-    reason_note: Optional[str] = None
+    check_in: datetime | None = None
+    check_out: datetime | None = None
+    reason_code: str | None = None
+    reason_note: str | None = None
     actor_emp_no: str
-
-
-class SubmitDailyCloseRequest(BaseModel):
-    work_date: date
-    requester_emp_no: str
-    department: Optional[str] = None
-
-
-class SubmitRequestDoc(BaseModel):
-    doc_type: str
-    entity_id: int
-    requester_emp_no: str
-
-
-class ApprovalActionRequest(BaseModel):
-    approval_id: int
-    actor_emp_no: str
-    comment: Optional[str] = ""
-
-
-class RejectRequest(BaseModel):
-    approval_id: int
-    actor_emp_no: str
-    reason: str
-
-
-class OffsetRequest(BaseModel):
-    attendance_id: int
-    minutes: int
-    actor_emp_no: str
-
-
-class ConvertRequest(BaseModel):
-    emp_no: str
-    minutes: int
-    note: Optional[str] = ""
 
 
 class PeriodRequest(BaseModel):
@@ -91,14 +54,15 @@ class PeriodRequest(BaseModel):
 
 class SeedRequest(BaseModel):
     days: int = 14
+    end_date: date | None = None  # último día a generar; por omisión, ayer
 
 
-# --------------------------------------------------- 원시 출입기록 연동
-@router.post("/import_logs")
+# ------------------------------------------------------- ingesta de checadas
+@router.post("/import_logs", summary="Importar checadas de los lectores")
 async def import_logs(data: ImportLogsRequest, db: AsyncSession = Depends(get_db)):
-    """Hikvision 단말기 출입기록을 취합 적재한다."""
+    """Recibe checadas en JSON y las guarda en access_logs (contrato de ingesta, ADR-0004)."""
     if not data.records:
-        raise HTTPException(status_code=400, detail="적재할 출입기록이 없습니다.")
+        raise HTTPException(status_code=400, detail="No hay checadas para importar.")
 
     result = await db.execute(select(Employees))
     employees = result.scalars().all()
@@ -134,119 +98,140 @@ async def import_logs(data: ImportLogsRequest, db: AsyncSession = Depends(get_db
         )
         inserted += 1
     await db.commit()
-    return {"inserted": inserted, "skipped": skipped, "message": f"출입기록 {inserted}건 적재 완료"}
+    return {"inserted": inserted, "skipped": skipped, "message": f"{inserted} checadas importadas"}
 
 
-@router.post("/reset_demo")
+# ------------------------------------------------- herramientas de demostración
+# Pendiente B-07: limitarlas a ENVIRONMENT=dev.
+@router.post("/reset_demo", summary="Borrar datos de demostración")
 async def reset_demo(db: AsyncSession = Depends(get_db)):
-    """데모/검증용 트랜잭션 데이터를 초기화한다(마스터 데이터는 유지)."""
-    from models.approvals import Approvals
-
-    removed: Dict[str, int] = {}
+    """Borra jornadas y checadas. Conserva empleados, motivos y parámetros legales."""
+    removed: dict[str, int] = {}
     for label, model in (
-        ("overtime_banks", Overtime_banks),
-        ("approvals", Approvals),
         ("daily_attendances", Daily_attendances),
         ("access_logs", Access_logs),
     ):
         result = await db.execute(delete(model))
         removed[label] = int(result.rowcount or 0)
     await db.commit()
-    return {"removed": removed, "message": "트랜잭션 데이터 초기화 완료"}
+    return {"removed": removed, "message": "Datos de demostración borrados"}
 
 
-@router.post("/seed_demo_logs")
+_DEMO_PATTERNS = {
+    # emp_no: (minutos de retardo, minutos de salida después de la hora)
+    "E001": (0, 0),
+    "E002": (2, 20),
+    "E003": (-10, 45),
+    "E004": (18, 95),
+    "E005": (0, -35),
+    "E006": (25, 60),
+    "E007": (-5, 30),
+    "E008": (12, 130),
+}
+
+
+@router.post("/seed_demo_logs", summary="Generar checadas de demostración")
 async def seed_demo_logs(data: SeedRequest, db: AsyncSession = Depends(get_db)):
-    """데모용 단말기 출입기록을 생성한다(기존 기록이 없을 때만)."""
-    existing = await db.execute(select(Access_logs).limit(1))
+    """Genera checadas ficticias para ``days`` días que terminan en ``end_date``.
+
+    No hace nada si ya hay checadas en ese rango.
+    """
+    end = data.end_date or (date.today() - timedelta(days=1))
+    start = end - timedelta(days=data.days - 1)
+    range_start = datetime.combine(start, datetime.min.time())
+    range_end = datetime.combine(end + timedelta(days=1), datetime.min.time())
+    existing = await db.execute(
+        select(Access_logs)
+        .where(Access_logs.event_time >= as_utc(range_start))
+        .where(Access_logs.event_time < as_utc(range_end))
+        .limit(1)
+    )
     if existing.scalars().first() is not None:
-        return {"inserted": 0, "message": "이미 출입기록이 존재합니다."}
+        return {"inserted": 0, "message": "Ya hay checadas en ese periodo."}
 
     result = await db.execute(select(Employees))
     employees = [e for e in result.scalars().all() if e.active is not False]
     if not employees:
-        raise HTTPException(status_code=400, detail="직원 마스터가 없습니다.")
+        raise HTTPException(status_code=400, detail="No hay empleados dados de alta.")
 
-    today = date.today()
-    patterns = {
-        "E001": [(0, 0), (0, 0)],
-        "E002": [(2, -5), (0, 20)],
-        "E003": [(-10, 0), (0, 45)],
-        "E004": [(18, 0), (0, 95)],
-        "E005": [(0, 0), (-35, 0)],
-        "E006": [(25, 0), (0, 60)],
-        "E007": [(-5, 0), (0, 30)],
-        "E008": [(12, 0), (0, 130)],
-    }
     inserted = 0
-    for offset in range(data.days, 0, -1):
-        work_date = today - timedelta(days=offset)
+    for offset in range(data.days):
+        work_date = start + timedelta(days=offset)
         dtype = day_type_of(work_date)
         for emp in employees:
-            if dtype != "weekday":
-                # 주말은 생산팀 일부만 근무
-                if emp.department != "생산팀" or offset % 7 != 1:
-                    continue
-            if dtype == "weekday" and emp.emp_no == "E005" and offset in (3, 9):
-                continue  # 결근/휴가 케이스
-            late_min, extra_min = patterns.get(emp.emp_no, [(0, 0), (0, 0)])[0], patterns.get(
-                emp.emp_no, [(0, 0), (0, 0)]
-            )[1]
-            base_h, base_m = [int(x) for x in (emp.std_start or "09:00").split(":")]
-            end_h, end_m = [int(x) for x in (emp.std_end or "18:00").split(":")]
+            if dtype == "saturday" and emp.department != "Producción":
+                continue  # solo Producción trabaja algunos sábados
+            if dtype == "sunday":
+                continue
+            if dtype == "weekday" and emp.emp_no == "E005" and offset % 9 == 3:
+                continue  # caso de falta
+            late, extra = _DEMO_PATTERNS.get(emp.emp_no, (0, 0))
+            base_h, base_m = (int(x) for x in (emp.std_start or "09:00").split(":"))
+            end_h, end_m = (int(x) for x in (emp.std_end or "18:00").split(":"))
             jitter = (offset * 7 + len(emp.emp_no)) % 9
-            in_time = datetime.combine(work_date, datetime.min.time()).replace(hour=base_h, minute=base_m) + timedelta(
-                minutes=late_min[0] + jitter - 4
+            midnight = datetime.combine(work_date, datetime.min.time())
+            in_time = midnight.replace(hour=base_h, minute=base_m) + timedelta(
+                minutes=late + jitter - 4
             )
-            out_time = datetime.combine(work_date, datetime.min.time()).replace(hour=end_h, minute=end_m) + timedelta(
-                minutes=extra_min[1] + (jitter * 3 if dtype == "weekday" else 0)
+            out_time = midnight.replace(hour=end_h, minute=end_m) + timedelta(
+                minutes=extra + jitter * 3
             )
-            if dtype != "weekday":
-                in_time = datetime.combine(work_date, datetime.min.time()).replace(hour=9)
-                out_time = datetime.combine(work_date, datetime.min.time()).replace(hour=14)
+            if dtype == "saturday":
+                in_time = midnight.replace(hour=9)
+                out_time = midnight.replace(hour=14)
 
-            events = [(in_time, "IN"), (in_time + timedelta(hours=3, minutes=10), "ACCESS"), (out_time, "OUT")]
+            events = [
+                (in_time, "IN"),
+                (in_time + timedelta(hours=3, minutes=10), "ACCESS"),
+                (out_time, "OUT"),
+            ]
             for event_time, event_type in events:
                 db.add(
                     Access_logs(
                         emp_no=emp.emp_no,
                         employee_name=emp.name,
                         terminal_id="HIK-MAIN-01",
-                        device_name="Hikvision DS-K1T671 얼굴인식 단말기",
+                        device_name="Lector Hikvision DS-K1T671 (demostración)",
                         event_time=as_utc(event_time),
                         event_date=event_time.date(),
                         event_type=event_type,
                         auth_mode="face",
-                        source="api",
+                        source="demo",
                         raw_payload=json.dumps(
-                            {"employeeNo": emp.terminal_user_id, "verifyMode": "face"}, ensure_ascii=False
+                            {"employeeNo": emp.terminal_user_id, "verifyMode": "face"},
+                            ensure_ascii=False,
                         ),
                     )
                 )
                 inserted += 1
     await db.commit()
-    return {"inserted": inserted, "message": f"데모 출입기록 {inserted}건 생성"}
+    return {
+        "inserted": inserted,
+        "period_start": start.isoformat(),
+        "period_end": end.isoformat(),
+        "message": f"{inserted} checadas de demostración generadas",
+    }
 
 
-# ------------------------------------------------------------ 근태 정산
-@router.post("/settle")
+# --------------------------------------------------------- liquidación
+@router.post("/settle", summary="Liquidar un día")
 async def settle(data: SettleRequest, db: AsyncSession = Depends(get_db)):
-    """지정 일자의 출퇴근을 자동 추출하고 근태를 정산한다."""
+    """Obtiene entrada y salida de las checadas del día y calcula la jornada."""
     engine = AttendanceEngine(db)
     try:
         return await engine.settle_date(data.work_date, data.emp_nos)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:  # noqa: BLE001
-        logger.error(f"근태 정산 오류: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"근태 정산 실패: {e}")
+        logger.error("Error al liquidar: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail=f"No se pudo liquidar: {e}") from e
 
 
-@router.post("/settle_range")
+@router.post("/settle_range", summary="Liquidar un periodo")
 async def settle_range(data: PeriodRequest, db: AsyncSession = Depends(get_db)):
-    """기간 전체 근태를 일괄 정산한다."""
+    """Liquida cada día del periodo."""
     if data.period_end < data.period_start:
-        raise HTTPException(status_code=400, detail="종료일이 시작일보다 앞설 수 없습니다.")
+        raise HTTPException(status_code=400, detail="La fecha final es anterior a la inicial.")
     engine = AttendanceEngine(db)
     results, cursor = [], data.period_start
     try:
@@ -254,8 +239,8 @@ async def settle_range(data: PeriodRequest, db: AsyncSession = Depends(get_db)):
             results.append(await engine.settle_date(cursor))
             cursor += timedelta(days=1)
     except Exception as e:  # noqa: BLE001
-        logger.error(f"기간 정산 오류: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"기간 정산 실패: {e}")
+        logger.error("Error al liquidar el periodo: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail=f"No se pudo liquidar el periodo: {e}") from e
     return {
         "days": len(results),
         "created": sum(r["created"] for r in results),
@@ -265,14 +250,17 @@ async def settle_range(data: PeriodRequest, db: AsyncSession = Depends(get_db)):
     }
 
 
-@router.post("/adjust")
+@router.post("/adjust", summary="Ajustar una jornada")
 async def adjust(data: AdjustRequest, db: AsyncSession = Depends(get_db)):
-    """근태담당자가 출퇴근 시각 및 사유를 조정한다(이력 기록)."""
+    """RH ajusta entrada, salida o motivo de una jornada y queda en el historial.
+
+    Las checadas originales (access_logs) no cambian. Se reemplazará por aclaraciones (RH-03).
+    """
     record = await db.get(Daily_attendances, data.attendance_id)
     if record is None:
-        raise HTTPException(status_code=404, detail="근태 레코드를 찾을 수 없습니다.")
+        raise HTTPException(status_code=404, detail="No se encontró la jornada.")
     if record.locked:
-        raise HTTPException(status_code=400, detail="CEO 최종승인으로 잠긴 근태는 조정할 수 없습니다.")
+        raise HTTPException(status_code=400, detail="La jornada está bloqueada.")
 
     engine = AttendanceEngine(db)
     before = {
@@ -302,7 +290,7 @@ async def adjust(data: AdjustRequest, db: AsyncSession = Depends(get_db)):
         )
         for key, value in metrics.items():
             setattr(record, key, value)
-        if record.status not in ("leave", "holiday_work", "business_trip"):
+        if record.status not in ("holiday_work", "business_trip"):
             record.status = engine.decide_status(metrics, record.day_type or "weekday", True)
 
     record.adjusted = True
@@ -321,8 +309,6 @@ async def adjust(data: AdjustRequest, db: AsyncSession = Depends(get_db)):
             },
         },
     )
-    if record.confirm_status in ("rejected", "submitted", "manager_approved"):
-        record.confirm_status = "draft"
     await db.commit()
     return {
         "attendance_id": record.id,
@@ -330,254 +316,17 @@ async def adjust(data: AdjustRequest, db: AsyncSession = Depends(get_db)):
         "work_minutes": record.work_minutes,
         "late_minutes": record.late_minutes,
         "overtime_minutes": record.overtime_minutes,
-        "message": "근태 조정 완료 (이력 기록됨)",
+        "message": "Jornada ajustada (queda en el historial)",
     }
 
 
-# -------------------------------------------------------------- 전자결재
-@router.post("/approval/submit_daily_close")
-async def submit_daily_close(data: SubmitDailyCloseRequest, db: AsyncSession = Depends(get_db)):
-    """일일 근태 마감 결재를 상신한다."""
-    flow = ApprovalFlowService(db)
-    try:
-        return await flow.submit_daily_close(data.work_date, data.requester_emp_no, data.department)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:  # noqa: BLE001
-        logger.error(f"마감 상신 오류: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"마감 상신 실패: {e}")
-
-
-@router.post("/approval/submit_request")
-async def submit_request(data: SubmitRequestDoc, db: AsyncSession = Depends(get_db)):
-    """휴가품의/휴일근무/연장전환 문서를 결재 상신한다."""
-    flow = ApprovalFlowService(db)
-    try:
-        return await flow.submit_request(data.doc_type, data.entity_id, data.requester_emp_no)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:  # noqa: BLE001
-        logger.error(f"결재 상신 오류: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"결재 상신 실패: {e}")
-
-
-@router.post("/approval/approve")
-async def approve(data: ApprovalActionRequest, db: AsyncSession = Depends(get_db)):
-    """현재 결재 단계를 승인한다."""
-    flow = ApprovalFlowService(db)
-    try:
-        return await flow.approve(data.approval_id, data.actor_emp_no, data.comment or "")
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:  # noqa: BLE001
-        logger.error(f"결재 승인 오류: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"결재 승인 실패: {e}")
-
-
-@router.post("/approval/reject")
-async def reject(data: RejectRequest, db: AsyncSession = Depends(get_db)):
-    """결재를 반려한다."""
-    flow = ApprovalFlowService(db)
-    try:
-        return await flow.reject(data.approval_id, data.actor_emp_no, data.reason)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:  # noqa: BLE001
-        logger.error(f"결재 반려 오류: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"결재 반려 실패: {e}")
-
-
-# ------------------------------------------------- 휴가/연장근무 전환/상계
-@router.post("/leave/apply")
-async def leave_apply(data: Dict[str, Any], db: AsyncSession = Depends(get_db)):
-    """휴가 품의를 등록하고 잔여를 예약(pending) 처리한다."""
-    emp_no = str(data.get("emp_no") or "").strip()
-    leave_type = str(data.get("leave_type") or "annual")
-    if not emp_no:
-        raise HTTPException(status_code=400, detail="사번이 필요합니다.")
-    try:
-        start = date.fromisoformat(str(data.get("start_date")))
-        end = date.fromisoformat(str(data.get("end_date")))
-    except (TypeError, ValueError):
-        raise HTTPException(status_code=400, detail="휴가 기간을 올바르게 입력하세요.")
-    if end < start:
-        raise HTTPException(status_code=400, detail="종료일이 시작일보다 앞설 수 없습니다.")
-
-    result = await db.execute(select(Employees).where(Employees.emp_no == emp_no))
-    employee = result.scalars().first()
-    if employee is None:
-        raise HTTPException(status_code=404, detail="직원을 찾을 수 없습니다.")
-
-    half = str(data.get("half_day_type") or "full")
-    days = 0.5 if half in ("am", "pm") else float((end - start).days + 1)
-
-    result = await db.execute(
-        select(Leave_balances)
-        .where(Leave_balances.emp_no == emp_no)
-        .where(Leave_balances.year == start.year)
-        .where(Leave_balances.leave_type == leave_type)
-    )
-    balance = result.scalars().first()
-    remaining = (
-        float(balance.granted_days or 0) - float(balance.used_days or 0) - float(balance.pending_days or 0)
-        if balance
-        else 0.0
-    )
-    if balance is None or remaining < days:
-        raise HTTPException(status_code=400, detail=f"휴가 잔여일수가 부족합니다. (잔여 {remaining}일 / 신청 {days}일)")
-
-    entity = Leave_requests(
-        emp_no=emp_no,
-        employee_name=employee.name,
-        department=employee.department,
-        leave_type=leave_type,
-        start_date=start,
-        end_date=end,
-        days=days,
-        half_day_type=half,
-        reason=str(data.get("reason") or ""),
-        status="draft",
-        reflected=False,
-        reflected_count=0,
-    )
-    db.add(entity)
-    balance.pending_days = float(balance.pending_days or 0) + days
-    await db.commit()
-    entity_id = entity.id
-
-    flow = ApprovalFlowService(db)
-    submitted = await flow.submit_request("leave_request", entity_id, emp_no)
-    return {"leave_request_id": entity_id, "days": days, **submitted}
-
-
-@router.post("/weekend/apply")
-async def weekend_apply(data: Dict[str, Any], db: AsyncSession = Depends(get_db)):
-    """토/일 및 휴일 근무 신청을 등록하고 결재 상신한다."""
-    emp_no = str(data.get("emp_no") or "").strip()
-    if not emp_no:
-        raise HTTPException(status_code=400, detail="사번이 필요합니다.")
-    try:
-        work_date = date.fromisoformat(str(data.get("work_date")))
-    except (TypeError, ValueError):
-        raise HTTPException(status_code=400, detail="근무일을 올바르게 입력하세요.")
-
-    result = await db.execute(select(Employees).where(Employees.emp_no == emp_no))
-    employee = result.scalars().first()
-    if employee is None:
-        raise HTTPException(status_code=404, detail="직원을 찾을 수 없습니다.")
-
-    dtype = data.get("day_type") or day_type_of(work_date)
-    if dtype == "weekday":
-        raise HTTPException(status_code=400, detail="평일은 휴일근무 신청 대상이 아닙니다.")
-
-    planned_start = str(data.get("planned_start") or "09:00")
-    planned_end = str(data.get("planned_end") or "14:00")
-    try:
-        sh, sm = [int(x) for x in planned_start.split(":")]
-        eh, em = [int(x) for x in planned_end.split(":")]
-    except ValueError:
-        raise HTTPException(status_code=400, detail="근무 시간 형식이 올바르지 않습니다. (HH:MM)")
-    planned_minutes = max((eh * 60 + em) - (sh * 60 + sm), 0)
-
-    entity = Weekend_work_requests(
-        emp_no=emp_no,
-        employee_name=employee.name,
-        department=employee.department,
-        work_date=work_date,
-        day_type=dtype,
-        planned_start=planned_start,
-        planned_end=planned_end,
-        planned_minutes=planned_minutes,
-        premium_rate=float(data.get("premium_rate") or 1.5),
-        reason=str(data.get("reason") or ""),
-        status="draft",
-        matched=False,
-    )
-    db.add(entity)
-    await db.commit()
-    entity_id = entity.id
-
-    flow = ApprovalFlowService(db)
-    submitted = await flow.submit_request("weekend_work", entity_id, emp_no)
-    return {"weekend_request_id": entity_id, "planned_minutes": planned_minutes, **submitted}
-
-
-@router.post("/overtime/earn")
-async def overtime_earn(data: SettleRequest, db: AsyncSession = Depends(get_db)):
-    """확정된 근태의 연장/휴일 근무시간을 Extra 뱅크에 적립한다."""
-    engine = AttendanceEngine(db)
-    try:
-        return await engine.earn_overtime(data.work_date)
-    except Exception as e:  # noqa: BLE001
-        logger.error(f"연장근무 적립 오류: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"연장근무 적립 실패: {e}")
-
-
-@router.post("/overtime/convert")
-async def overtime_convert(data: ConvertRequest, db: AsyncSession = Depends(get_db)):
-    """적립된 Extra 근무시간을 휴가로 전환 신청한다(결재 필요)."""
-    engine = AttendanceEngine(db)
-    balance = await engine.overtime_balance(data.emp_no)
-    if data.minutes <= 0:
-        raise HTTPException(status_code=400, detail="전환할 시간을 입력하세요.")
-    if data.minutes > balance:
-        raise HTTPException(status_code=400, detail=f"적립 잔여시간이 부족합니다. (잔여 {balance}분)")
-
-    result = await db.execute(select(Employees).where(Employees.emp_no == data.emp_no))
-    employee = result.scalars().first()
-    if employee is None:
-        raise HTTPException(status_code=404, detail="직원을 찾을 수 없습니다.")
-
-    days = round(data.minutes / 480, 2)
-    entity = Overtime_banks(
-        emp_no=data.emp_no,
-        employee_name=employee.name,
-        department=employee.department,
-        txn_type="convert_leave",
-        txn_date=date.today(),
-        minutes=-data.minutes,
-        balance_after=balance - data.minutes,
-        target_leave_days=days,
-        status="draft",
-        note=data.note or f"연장근무 {data.minutes}분 휴가 전환 신청",
-    )
-    db.add(entity)
-    await db.commit()
-    entity_id = entity.id
-
-    flow = ApprovalFlowService(db)
-    submitted = await flow.submit_request("overtime_convert", entity_id, data.emp_no)
-    return {"overtime_bank_id": entity_id, "converted_days": days, "balance_before": balance, **submitted}
-
-
-@router.post("/overtime/offset_late")
-async def offset_late(data: OffsetRequest, db: AsyncSession = Depends(get_db)):
-    """지각 급여삭감을 Extra 근무시간으로 상계한다."""
-    engine = AttendanceEngine(db)
-    try:
-        return await engine.offset_late(data.attendance_id, data.minutes, data.actor_emp_no)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:  # noqa: BLE001
-        logger.error(f"지각 상계 오류: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"지각 상계 실패: {e}")
-
-
-@router.get("/overtime/balance")
-async def overtime_balance(emp_no: str, db: AsyncSession = Depends(get_db)):
-    """직원별 Extra 근무 적립 잔여시간을 조회한다."""
-    engine = AttendanceEngine(db)
-    minutes = await engine.overtime_balance(emp_no)
-    return {"emp_no": emp_no, "balance_minutes": minutes, "convertible_days": round(minutes / 480, 2)}
-
-
-# ----------------------------------------------------------- 대시보드
-@router.post("/dashboard")
+# ------------------------------------------------------------- tablero
+@router.post("/dashboard", summary="Tablero de asistencia")
 async def dashboard(data: PeriodRequest, db: AsyncSession = Depends(get_db)):
-    """팀별/직원별 근태 대시보드 데이터를 반환한다."""
+    """Resumen por departamento y empleado del periodo."""
     engine = AttendanceEngine(db)
     try:
         return await engine.dashboard(data.period_start, data.period_end)
     except Exception as e:  # noqa: BLE001
-        logger.error(f"대시보드 집계 오류: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"대시보드 집계 실패: {e}")
+        logger.error("Error en el tablero: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail=f"No se pudo calcular el tablero: {e}") from e

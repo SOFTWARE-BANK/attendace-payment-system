@@ -103,10 +103,12 @@ class AttendanceEngine:
         """Obtiene, por empleado, la primera entrada y la última salida del día."""
         start = datetime.combine(work_date, time(0, 0))
         end = start + timedelta(days=1)
+        # Los límites del día llevan la misma etiqueta UTC que las checadas guardadas (as_utc);
+        # sin ella, PostgreSQL los interpreta en la zona horaria del proceso (ATT-3, R5.2).
         stmt = (
             select(Access_logs)
-            .where(Access_logs.event_time >= start)
-            .where(Access_logs.event_time < end)
+            .where(Access_logs.event_time >= as_utc(start))
+            .where(Access_logs.event_time < as_utc(end))
             .order_by(Access_logs.event_time.asc())
         )
         result = await self.db.execute(stmt)

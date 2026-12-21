@@ -252,7 +252,6 @@ async def test_r4_7_no_borra_bases_con_conexiones_activas(pg_database):
 async def test_r3_7_la_api_de_empleados_no_expone_columnas_de_pago(pg_database):
     """BREAKING CHANGE de D-B: la API tampoco acepta ni devuelve los campos retirados."""
     import httpx
-
     from main import app
 
     async with app.router.lifespan_context(app):

@@ -66,21 +66,32 @@ async def drop_database(admin_url: str, name: str, dev_database: str | None) -> 
         await conn.close()
 
 
-async def list_test_databases(admin_url: str) -> list[str]:
+async def list_test_databases(admin_url: str, only_idle: bool = False) -> list[str]:
+    """Bases ``timeledger_test_*``. Con ``only_idle``, solo las que no tienen conexiones."""
     conn = await asyncpg.connect(_admin_dsn(admin_url))
     try:
-        rows = await conn.fetch(
-            "SELECT datname FROM pg_database WHERE datname LIKE $1", TEST_PREFIX + "%"
-        )
-        return [r["datname"] for r in rows]
+        rows = await conn.fetch("SELECT datname FROM pg_database")
+        names = [r["datname"] for r in rows if r["datname"].startswith(TEST_PREFIX)]
+        if only_idle:
+            busy = {
+                r["datname"]
+                for r in await conn.fetch(
+                    "SELECT DISTINCT datname FROM pg_stat_activity WHERE datname IS NOT NULL"
+                )
+            }
+            names = [n for n in names if n not in busy]
+        return names
     finally:
         await conn.close()
 
 
 async def cleanup_orphans(admin_url: str, keep: set[str], dev_database: str | None) -> list[str]:
-    """R4.7: borra bases de pruebas que quedaron de sesiones interrumpidas."""
+    """R4.7: borra bases de pruebas que quedaron de sesiones interrumpidas.
+
+    Respeta las que tienen conexiones activas: pueden ser de otra sesión de pytest en curso.
+    """
     removed = []
-    for name in await list_test_databases(admin_url):
+    for name in await list_test_databases(admin_url, only_idle=True):
         if name in keep:
             continue
         await drop_database(admin_url, name, dev_database)

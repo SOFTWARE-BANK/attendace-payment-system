@@ -1,75 +1,70 @@
-#!/usr/bin/env python
-# -*- coding: utf-8 -*-
-# @Desc   :
+"""Entorno de Alembic (ATT-3).
+
+- La conexión sale de ``DATABASE_URL`` (R3.2); ``alembic.ini`` no lleva URL.
+- Siempre crea su propio event loop con ``asyncio.run`` (R3.6). Por eso se ejecuta desde la
+  línea de comandos o en un subproceso, nunca dentro de un proceso que ya tiene un loop.
+- Incluye todas las tablas de los modelos.
+"""
 
 import asyncio
 import importlib
 import pkgutil
-import sys
 from logging.config import fileConfig
 
-from alembic import context
 from sqlalchemy import pool
 from sqlalchemy.ext.asyncio import create_async_engine
 
-
-def clear_backend_import_cache():
-    roots = ("core.database", "models")
-    prefixes = tuple(f"{root}." for root in roots)
-    for module_name in list(sys.modules):
-        if module_name in roots or module_name.startswith(prefixes):
-            sys.modules.pop(module_name, None)
-    importlib.invalidate_caches()
-
-
-clear_backend_import_cache()
-from core.database import Base
 import models
+from alembic import context
+from core.config import settings, validate_database_url
+from core.database import Base
 
-# Automatically import all ORM models under Models
 for _, module_name, _ in pkgutil.iter_modules(models.__path__):
     importlib.import_module(f"{models.__name__}.{module_name}")
 
 config = context.config
-
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 target_metadata = Base.metadata
 
 
-def alembic_include_object(object, name, type_, reflected, compare_to):
-    # type_ can be 'table', 'index', 'column', 'constraint'
-    # ignore particular table_name
-    if type_ == "table" and name in ["users", "sessions", "oidc_states"]:
-        return False
-    return True
+def _configure(connection) -> None:
+    context.configure(
+        connection=connection,
+        target_metadata=target_metadata,
+        compare_type=True,
+        compare_server_default=True,
+    )
 
 
-async def run_migrations_online():
-    connectable = create_async_engine(config.get_main_option("sqlalchemy.url"), poolclass=pool.NullPool)
-    async with connectable.connect() as connection:
-        await connection.run_sync(
-            lambda sync_conn: context.configure(
-                connection=sync_conn,
-                target_metadata=target_metadata,
-                compare_type=True,
-                compare_server_default=True,
-                include_object=alembic_include_object,
-            )
-        )
-        async with connection.begin():
-            await connection.run_sync(lambda sync_conn: context.run_migrations())
-    await connectable.dispose()
+def run_migrations_offline() -> None:
+    """``alembic upgrade head --sql``: genera el SQL sin conectarse."""
+    context.configure(
+        url=validate_database_url(settings.database_url),
+        target_metadata=target_metadata,
+        literal_binds=True,
+        dialect_opts={"paramstyle": "named"},
+        compare_type=True,
+    )
+    with context.begin_transaction():
+        context.run_migrations()
 
 
-def run_migrations():
+async def run_migrations_online() -> None:
+    engine = create_async_engine(
+        validate_database_url(settings.database_url), poolclass=pool.NullPool
+    )
     try:
-        # If there is no event loop currently, use asyncio.run directly
-        loop = asyncio.get_running_loop()
-        loop.create_task(run_migrations_online())
-    except RuntimeError:
-        asyncio.run(run_migrations_online())
+        async with engine.connect() as connection:
+            await connection.run_sync(_configure)
+            async with connection.begin():
+                await connection.run_sync(lambda _: context.run_migrations())
+    finally:
+        await engine.dispose()
 
 
-run_migrations()
+if context.is_offline_mode():
+    run_migrations_offline()
+else:
+    asyncio.run(run_migrations_online())

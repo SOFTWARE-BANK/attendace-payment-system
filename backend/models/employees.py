@@ -1,6 +1,6 @@
 from core.database import Base
 from datetime import datetime
-from sqlalchemy import Boolean, Column, Date, DateTime, Float, Integer, String
+from sqlalchemy import Boolean, Column, Date, DateTime, Integer, String
 
 
 class Employees(Base):
@@ -14,16 +14,11 @@ class Employees(Base):
     position = Column(String, nullable=True)
     role = Column(String, nullable=True)
     email = Column(String, nullable=True)
-    pay_type = Column(String, nullable=True)
-    hourly_rate = Column(Float, nullable=True)
-    monthly_salary = Column(Float, nullable=True)
-    pay_cycle = Column(String, nullable=True)
     std_start = Column(String, nullable=True)
     std_end = Column(String, nullable=True)
     break_minutes = Column(Integer, nullable=True)
     grace_minutes = Column(Integer, nullable=True)
     hire_date = Column(Date, nullable=True)
-    annual_leave_days = Column(Float, nullable=True)
     terminal_user_id = Column(String, index=True, nullable=True)
     manager_emp_no = Column(String, nullable=True)
     active = Column(Boolean, nullable=True)

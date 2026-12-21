@@ -33,11 +33,15 @@ async def main():
                 {"emp_no": "Z001", "event_time": "2027-01-05T08:55:00", "event_type": "IN"},
                 {"emp_no": "Z001", "event_time": "2027-01-05T18:20:00", "event_type": "OUT"},
                 {"emp_no": "Z001", "event_time": "2027-01-05T23:30:00", "event_type": "ACCESS"},
+                # Bordes: no pertenecen al 5 de enero
+                {"emp_no": "Z001", "event_time": "2027-01-04T23:50:00", "event_type": "ACCESS"},
+                {"emp_no": "Z001", "event_time": "2027-01-06T00:10:00", "event_type": "ACCESS"},
             ]), db=s)
         async with db_manager.async_session_maker() as s:
             await settle(SettleRequest(work_date=date(2027, 1, 5)), db=s)
         async with db_manager.async_session_maker() as s:
-            r = (await s.execute(select(Daily_attendances))).scalars().one()
+            r = (await s.execute(select(Daily_attendances).where(
+                Daily_attendances.work_date == date(2027, 1, 5)))).scalars().one()
             print(json.dumps({
                 "check_in": to_naive(r.check_in).isoformat(),
                 "check_out": to_naive(r.check_out).isoformat(),
@@ -64,5 +68,5 @@ async def test_r5_2_misma_liquidacion_en_cualquier_zona_horaria(tz, make_databas
     # Las checadas son hora local del lector: deben conservarse tal cual.
     assert r["check_in"] == "2027-01-05T08:55:00"
     assert r["check_out"] == "2027-01-05T23:30:00"  # última checada del mismo día
-    assert r["log_count"] == 3
+    assert r["log_count"] == 3  # las checadas del 4 y del 6 no cuentan
     assert r["late_minutes"] == 0

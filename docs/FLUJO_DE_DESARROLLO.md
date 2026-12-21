@@ -31,7 +31,7 @@ Lo marcado **[pendiente]** aún no está implementado y tiene su tarea en `specs
 ```
 attendace-payment-system/
 ├── backend/            # FastAPI: routers/ services/ models/ core/ + tests/
-├── frontend/           # React + Vite + shadcn/ui
+├── frontend/           # Next.js + shadcn/ui
 ├── docs/               # este contrato, arquitectura y ADRs
 │   └── adr/            # decisiones de arquitectura (una por archivo)
 ├── specs/              # especificaciones (SDD)
@@ -74,7 +74,7 @@ Si hay duda entre dos clases, se elige la más alta.
 |---|---|---|---|---|
 | **Menor** | Texto, comentario, documentación, cambio que no altera el comportamiento | Ninguno | Las existentes siguen en verde | 1 revisor |
 | **Bajo** | Pantalla o reporte de solo lectura, filtros, cambios visuales, textos nuevos | Spec ligera | Pruebas nuevas con TDD | 1 revisor |
-| **Alto** | Escribe asistencia confirmada, aprobaciones, vacaciones o banco de horas; cambia el contrato de la API; autenticación, roles y permisos; ingesta de lectores; esquema de la base de datos; cálculo de horas | Spec completa **aprobada antes** de programar | Unitarias, integración y de contrato; plan de reversa en el PR | 2 revisores (o 1 + `revisor-frio` mientras el equipo sea de una persona, anotado en el PR) |
+| **Alto** | Escribe asistencia o cambia la revisión LFT; cambia el contrato de la API; autenticación, roles y permisos; ingesta de lectores; esquema de la base de datos; cálculo de horas | Spec completa **aprobada antes** de programar | Unitarias, integración y de contrato; plan de reversa en el PR | 2 revisores (o 1 + `revisor-frio` mientras el equipo sea de una persona, anotado en el PR) |
 
 ---
 
@@ -105,7 +105,7 @@ Una spec es una carpeta en `specs/` con el nombre de la rama sin el tipo: `specs
 
 | Capa | Herramienta | Qué se prueba |
 |---|---|---|
-| Backend, lógica pura | `pytest` | Motor de asistencia (`compute_metrics`, `extract_pairs`), reglas de aprobación y saldos |
+| Backend, lógica pura | `pytest` | Motor de asistencia (`compute_metrics`, `extract_pairs`) y revisión LFT (`review_week`, `classify_shift`) |
 | Backend, API | `pytest` + `httpx` + SQLite temporal | Endpoints, validaciones, idempotencia, permisos |
 | Frontend | Vitest + Testing Library **[pendiente]** | Lógica de formato y componentes críticos |
 | Integración con lectores | Pruebas con payloads Hikvision de ejemplo (sin red) | Que el parser produce los registros esperados |
@@ -158,7 +158,7 @@ Se abre con la plantilla `.github/pull_request_template.md` completa (Tarea, Spe
 | Título del PR, commits y rama | No cumplen el formato |
 | Metadatos del PR | Falta `Tarea:`, `Spec:` o `Clase:` |
 | Backend: `pytest`, `pip-audit` | Alguna prueba falla o hay dependencias vulnerables |
-| Backend: `ruff` | **Informativo** hasta cerrar ATT-2 (el código heredado aún no pasa) |
+| Backend: `ruff` | **Informativo** hasta cerrar ATT-3 (el código heredado aún no pasa). El hook de pre-commit sí lo exige en los archivos que se tocan |
 | Frontend: `pnpm lint`, `tsc`, `pnpm build` | Alguno falla |
 | Secretos (`gitleaks`) | Encuentra algo |
 

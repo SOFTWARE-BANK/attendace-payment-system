@@ -1,6 +1,6 @@
 # ADR-0003: Retirar el cálculo de nómina del alcance actual
 
-- **Estado:** Aceptada (reversible: el código sigue en el historial de git)
+- **Estado:** Aceptada y ampliada por [ADR-0007](0007-alcance-checador-lft.md): tampoco hay prenómina; la hace otro sistema.
 - **Fecha:** 2026-12-16
 
 ## Contexto

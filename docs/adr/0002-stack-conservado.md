@@ -1,6 +1,6 @@
 # ADR-0002: Conservar el stack actual
 
-- **Estado:** Aceptada
+- **Estado:** Sustituida en parte por [ADR-0006](0006-frontend-nextjs.md) (frontend e idioma). El backend sigue vigente.
 - **Fecha:** 2026-12-16
 
 ## Contexto

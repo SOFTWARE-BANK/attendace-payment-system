@@ -13,4 +13,4 @@ Origen: `backend/routers/auth.py`, `backend/core/auth.py`, `backend/dependencies
 | R-ACC-7 | La API debe aceptar peticiones solo de orígenes autorizados. | ⚠️ CORS acepta cualquier origen con credenciales (H-14) |
 
 ## Roles usados hoy
-`employee`, `hr`, `manager`, `ceo` (en `employees.role`, usados por el circuito de aprobación) y `admin`/`user` (en `users.role`, usados por la sesión). Son dos conceptos distintos sin relación entre sí; unificarlos es parte de B-01.
+`employee`, `hr`, `manager` (en `employees.role`; el circuito de aprobación se retiró en ATT-2) y `admin`/`user` (en `users.role`, usados por la sesión). Son dos conceptos distintos sin relación entre sí; unificarlos es parte de B-01.

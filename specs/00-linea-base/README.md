@@ -1,5 +1,7 @@
 # Línea base: lo que el sistema hace hoy
 
+> **ATT-2 (20/12/2026):** se retiraron aprobaciones (`R-APR`), vacaciones (`R-VAC`) y banco de horas (`R-HEX`) por [ADR-0007](../../docs/adr/0007-alcance-checador-lft.md); sus archivos se borraron y sus IDs no se reutilizan. Se agregó `R-LFT`, que sí tiene pruebas automáticas.
+
 Esta carpeta describe el comportamiento **real** del sistema después de ATT-1, extraído leyendo el código. No es lo deseado: es el punto de partida contra el que se escriben las specs de cambio.
 
 ## Cómo leerla
@@ -12,17 +14,15 @@ Cada archivo es un módulo. Cada requerimiento tiene un ID estable (`R-ASI-3`) e
 | ⚠️ | Implementado con un defecto o riesgo conocido (se enlaza al hallazgo `H-xx` de [`../backlog.md`](../backlog.md)) |
 | ❓ | No se pudo verificar con el material del repositorio |
 
-> **Ningún requerimiento tiene prueba automática hoy.** Convertir esta línea base en pruebas es la tarea ATT-2. Nada de lo marcado ✅ se ejecutó: el estado significa "la lectura del código lo confirma".
+> **Ningún requerimiento tiene prueba automática hoy.** Convertir esta línea base en pruebas es la tarea ATT-3 (antes numerada ATT-2; ese número se usó para Next.js y la revisión LFT). Solo `R-LFT` tiene pruebas. Nada de lo marcado ✅ se ejecutó: el estado significa "la lectura del código lo confirma".
 
 ## Módulos
 
 | Archivo | Prefijo | Qué cubre | Pantalla |
 |---|---|---|---|
-| [ingesta-lectores.md](ingesta-lectores.md) | `R-ING` | Marcaciones de los lectores Hikvision hacia `access_logs` | Registros |
-| [asistencia.md](asistencia.md) | `R-ASI` | Liquidación diaria, cálculo de horas, ajustes manuales | Asistencia diaria |
-| [aprobaciones.md](aprobaciones.md) | `R-APR` | Circuito de tres etapas y bloqueo de registros | Aprobaciones |
-| [vacaciones.md](vacaciones.md) | `R-VAC` | Solicitudes, saldos y trabajo en fin de semana | Vacaciones |
-| [horas-extra.md](horas-extra.md) | `R-HEX` | Banco de horas: acumular, convertir en descanso, compensar retardos | Horas extra |
+| [ingesta-lectores.md](ingesta-lectores.md) | `R-ING` | Checadas de los lectores Hikvision hacia `access_logs` | Checadas |
+| [asistencia.md](asistencia.md) | `R-ASI` | Liquidación diaria, cálculo de horas, ajustes manuales | Jornadas |
+| [revision-lft.md](revision-lft.md) | `R-LFT` | Parámetros legales por año y revisión semanal contra la LFT 2027 | Revisión LFT, Parámetros legales |
 | [tablero.md](tablero.md) | `R-TAB` | Tablero de indicadores | Inicio |
 | [maestros.md](maestros.md) | `R-MAE` | Empleados y motivos de asistencia | Configuración |
 | [acceso.md](acceso.md) | `R-ACC` | Inicio de sesión, roles y seguridad | (todas) |

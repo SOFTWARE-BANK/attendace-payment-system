@@ -32,7 +32,7 @@ Hechos relevantes:
 **Mantener el monorepo.** Separar por carpeta, no por repositorio, y hacer la frontera explícita:
 
 1. Estructura plana en la raíz: `backend/` y `frontend/` (se sale de `app/`).
-2. **Prohibido compartir código** entre ambos. La única frontera es la API REST y su contrato OpenAPI (`backend/openapi.json`, pendiente en ATT-3).
+2. **Prohibido compartir código** entre ambos. La única frontera es la API REST y su contrato OpenAPI (`backend/openapi.json`, pendiente en ATT-9).
 3. Cada lado tiene sus propias dependencias, su propio lint, sus pruebas y su build, ejecutables sin el otro.
 4. `CODEOWNERS` y el CI tienen reglas por carpeta, de modo que separar después sea mecánico.
 5. Specs y documentación viven en la raíz (`specs/`, `docs/`) porque describen el sistema completo.
@@ -51,5 +51,5 @@ El camino de salida es barato mientras se respete la regla 2 (sin código compar
 ## Consecuencias
 
 - Un solo flujo de trabajo y un solo contrato para ambas capas.
-- Hay que disciplinar la frontera a mano hasta que el contrato esté automatizado (ATT-3).
+- Hay que disciplinar la frontera a mano hasta que el contrato esté automatizado (ATT-9).
 - El `.gitignore`, los scripts y el README dejan de referirse a `app/`.

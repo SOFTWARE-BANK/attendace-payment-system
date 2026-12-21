@@ -36,7 +36,7 @@ flowchart LR
         P[(legal_parameters 2027-2030)] --> R
     end
     UI[frontend/ · Next.js + shadcn/ui] <-->|/api/v1| Backend
-    Backend --- DB[(SQLite o PostgreSQL)]
+    Backend --- DB[(PostgreSQL 16)]
 ```
 
 Más detalle: [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md). Backend y frontend viven en un monorepo y solo se comunican por la API ([ADR-0001](docs/adr/0001-monorepo.md)).
@@ -78,11 +78,20 @@ git config commit.template .gitmessage
 - Node.js 20.9 o posterior y pnpm 9 o 10 (`corepack enable`)
 - Git
 
-PostgreSQL no hace falta para desarrollo: se usa SQLite (pasará a PostgreSQL en ATT-3).
+- **PostgreSQL 16**: con Docker Desktop (recomendado) o instalado en Windows. Es la única base de datos admitida ([ADR-0008](docs/adr/0008-solo-postgresql.md)).
 
 ## Arranque local
 
 Abre dos terminales de PowerShell en la raíz del proyecto.
+
+### Base de datos (PostgreSQL 16)
+
+```powershell
+Copy-Item .env.example .env        # en la raíz; cambia la contraseña si quieres
+docker compose up -d db            # PostgreSQL solo en 127.0.0.1:5432
+```
+
+Sin Docker: instala PostgreSQL 16 y crea el usuario y la base de `.env.example`. Las credenciales de `.env` (raíz) y de `DATABASE_URL` en `backend/.env` deben coincidir.
 
 ### Backend (puerto 8000)
 
@@ -91,11 +100,13 @@ Set-Location .\backend
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 Copy-Item .env.example .env        # edita JWT_SECRET_KEY y lo que necesites
+.\.venv\Scripts\python.exe -m alembic upgrade head
 .\.venv\Scripts\python.exe -m uvicorn main:app --host 127.0.0.1 --port 8000
 ```
 
 - API: http://127.0.0.1:8000 · Salud: `/health` · Swagger: `/docs`
-- Al arrancar crea los parámetros legales de 2027 a 2030 y, con la base vacía, carga empleados y motivos de ejemplo desde `backend/mock_data/` (datos ficticios).
+- Si falta correr `alembic upgrade head`, el backend no arranca y lo dice.
+- Con la base vacía carga los parámetros legales de 2027 a 2030 y empleados y motivos de ejemplo desde `backend/mock_data/` (datos ficticios).
 
 ### Frontend (puerto 3000)
 
@@ -125,8 +136,10 @@ Abre http://127.0.0.1:3000. Next.js reenvía `/api` al backend indicado en `BACK
 | `frontend/` | `pnpm lint` | ESLint |
 | `frontend/` | `pnpm typecheck` | Verificación de tipos |
 | `frontend/` | `pnpm build` | Compilación de producción |
-| `backend/` | `pytest` | Pruebas (revisión LFT y API) |
-| `backend/` | `ruff check . && ruff format --check .` | Estilo (los archivos de ATT-2 pasan; el código heredado aún no, ATT-3) |
+| `backend/` | `pytest` | Pruebas (necesita PostgreSQL; ver CONTRIBUTING) |
+| `backend/` | `ruff check . && ruff format --check .` | Estilo (los archivos nuevos pasan; el código heredado aún no, ATT-9) |
+| `backend/` | `alembic upgrade head` | Crea o actualiza el esquema de la base |
+| `backend/` | `alembic check` | Verifica que los modelos y las migraciones coincidan |
 
 ## API principal
 

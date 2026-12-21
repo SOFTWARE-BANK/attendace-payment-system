@@ -56,5 +56,5 @@ Parámetros por empleado: `std_start` (def. 09:00), `std_end` (def. 18:00), `bre
 ## Motivos usados (catálogo `attendance_reasons`)
 `NORMAL`, `LATE_TRAFFIC`, `EARLY_LEAVE`, `ABSENT`, `ANNUAL`, `SICK`, `CONVERTED_OFF`, `HOLIDAY_WORK`. Otros (`LATE_PERSONAL`, `BUSINESS_TRIP`) existen en el catálogo pero solo se asignan a mano.
 
-## Criterios de aceptación para ATT-3 (pruebas)
+## Criterios de aceptación para ATT-10 (pruebas)
 Cada fila ✅ de esta tabla se convierte en una prueba de `backend/tests/test_asistencia_*.py` con el ID en el nombre. Las filas ⚠️ se convierten en pruebas que **fallan** hasta que su hallazgo se corrija.

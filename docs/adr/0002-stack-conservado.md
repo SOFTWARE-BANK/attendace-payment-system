@@ -1,6 +1,6 @@
 # ADR-0002: Conservar el stack actual
 
-- **Estado:** Sustituida en parte por [ADR-0006](0006-frontend-nextjs.md) (frontend e idioma). El backend sigue vigente.
+- **Estado:** Sustituida en parte por [ADR-0006](0006-frontend-nextjs.md) (frontend e idioma) y [ADR-0008](0008-solo-postgresql.md) (SQLite en desarrollo). El resto del backend sigue vigente.
 - **Fecha:** 2026-12-16
 
 ## Contexto

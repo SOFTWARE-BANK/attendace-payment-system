@@ -19,7 +19,7 @@ flowchart LR
         LP[(legal_parameters)] --> R
     end
     UI[frontend/ · Next.js + shadcn/ui] <-->|/api/v1 REST| Backend
-    Backend --- DB[(SQLite dev / PostgreSQL prod)]
+    Backend --- DB[(PostgreSQL 16)]
 ```
 
 ## 3. Estructura del código
@@ -39,7 +39,8 @@ backend/
 │   ├── legal_review.py          # reglas de la LFT: tipo de jornada, dobles, triples, alertas (funciones puras)
 │   ├── legal_parameters.py      # carga de los parámetros 2027-2030
 │   ├── <entidad>.py, mock_data.py, database.py, auth.py
-├── tests/               # pytest con SQLite temporal
+├── tests/               # pytest con PostgreSQL temporal (tests/pg.py)
+├── alembic/             # migraciones; única forma de cambiar el esquema (ADR-0008)
 ├── schemas/ dependencies/ utils/ mock_data/ alembic/
 
 frontend/src/
@@ -80,6 +81,7 @@ Detalle con requerimientos verificables: [`specs/00-linea-base/`](../specs/00-li
 | [0005](adr/0005-desacoplar-plataforma-atoms.md) | Retirar la dependencia de la plataforma donde se generó el proyecto (SDK web y OIDC) | Propuesta (SDK retirado en ATT-2; falta OIDC) |
 | [0006](adr/0006-frontend-nextjs.md) | Frontend en Next.js y solo en español | Aceptada |
 | [0007](adr/0007-alcance-checador-lft.md) | Checador de asistencia LFT; se retiran aprobaciones, vacaciones y banco de horas | Aceptada |
+| [0008](adr/0008-solo-postgresql.md) | PostgreSQL como única base de datos, esquema por migraciones | Aceptada |
 
 ## 7. Deuda técnica conocida
 

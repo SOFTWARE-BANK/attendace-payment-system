@@ -19,7 +19,7 @@ Lo marcado **[pendiente]** aún no está implementado y tiene su tarea en `specs
 4. **Nada entra a `main` sin un PR** y con todos los checks en verde. Nadie hace push directo a `main`.
 5. **El nivel de revisión depende del riesgo** del cambio.
 6. **Backend y frontend solo se hablan por la API REST.** No se comparte código entre ambos; el contrato es OpenAPI.
-7. **La API está documentada** y `backend/openapi.json` se versiona **[pendiente: ATT-3]**.
+7. **La API está documentada** y `backend/openapi.json` se versiona **[pendiente: ATT-9]**.
 8. **Los commits y las ramas siguen el formato** de §7 y §8.
 9. **Nunca se prueba con datos reales de empleados** ni contra producción.
 10. **Quien abre el PR es responsable del cambio**, aunque lo haya escrito Claude Code.
@@ -106,7 +106,7 @@ Una spec es una carpeta en `specs/` con el nombre de la rama sin el tipo: `specs
 | Capa | Herramienta | Qué se prueba |
 |---|---|---|
 | Backend, lógica pura | `pytest` | Motor de asistencia (`compute_metrics`, `extract_pairs`) y revisión LFT (`review_week`, `classify_shift`) |
-| Backend, API | `pytest` + `httpx` + SQLite temporal | Endpoints, validaciones, idempotencia, permisos |
+| Backend, API | `pytest` + `httpx` + PostgreSQL temporal (`timeledger_test_*`, migrada con Alembic) | Endpoints, validaciones, idempotencia, permisos |
 | Frontend | Vitest + Testing Library **[pendiente]** | Lógica de formato y componentes críticos |
 | Integración con lectores | Pruebas con payloads Hikvision de ejemplo (sin red) | Que el parser produce los registros esperados |
 
@@ -140,14 +140,14 @@ Se abre con la plantilla `.github/pull_request_template.md` completa (Tarea, Spe
 ## 10. Documentación de la API
 
 1. Todo endpoint lleva `summary`, `description`, modelo de petición y de respuesta y errores. Rutas bajo `/api/v1/`.
-2. `backend/openapi.json` se versiona y el CI falla si no coincide con el código **[pendiente: ATT-3]**.
-3. Un cambio que rompe se hace con `BREAKING CHANGE` y etiqueta `contrato-aprobado` **[pendiente: comparación automática, ATT-3]**.
+2. `backend/openapi.json` se versiona y el CI falla si no coincide con el código **[pendiente: ATT-9]**.
+3. Un cambio que rompe se hace con `BREAKING CHANGE` y etiqueta `contrato-aprobado` **[pendiente: comparación automática, ATT-9]**.
 4. Errores con formato único `{ "codigo", "mensaje", "detalle" }` **[pendiente: hoy la API devuelve `{"detail": ...}` de FastAPI]**.
 5. Los eventos que llegan de lectores llevan un identificador único para que un reintento no duplique **[pendiente: ATT-4]**.
 
 ## 11. Entornos, datos y secretos
 
-- `dev` (SQLite local) y `prod` (PostgreSQL). No se copia información real de empleados a dev ni a pruebas.
+- `dev` (PostgreSQL 16 con Docker Compose) y `prod` (PostgreSQL 16). Todo cambio de esquema va en una migración de Alembic; el CI corre `alembic check` (ADR-0008). No se copia información real de empleados a dev ni a pruebas.
 - Secretos solo en `backend/.env` (ignorado) o en un gestor de secretos. `gitleaks` corre en el hook y en el CI.
 - Swagger UI (`/docs`) apagado en producción **[pendiente]**.
 
@@ -158,7 +158,7 @@ Se abre con la plantilla `.github/pull_request_template.md` completa (Tarea, Spe
 | Título del PR, commits y rama | No cumplen el formato |
 | Metadatos del PR | Falta `Tarea:`, `Spec:` o `Clase:` |
 | Backend: `pytest`, `pip-audit` | Alguna prueba falla o hay dependencias vulnerables |
-| Backend: `ruff` | **Informativo** hasta cerrar ATT-3 (el código heredado aún no pasa). El hook de pre-commit sí lo exige en los archivos que se tocan |
+| Backend: `ruff` | **Informativo** hasta cerrar ATT-9 (el código heredado aún no pasa). El hook de pre-commit sí lo exige en los archivos que se tocan |
 | Frontend: `pnpm lint`, `tsc`, `pnpm build` | Alguno falla |
 | Secretos (`gitleaks`) | Encuentra algo |
 

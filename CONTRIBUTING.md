@@ -14,3 +14,7 @@ git config commit.template .gitmessage
 ```
 
 Entorno local: ver [README.md](README.md#arranque-local).
+
+## Base de datos para las pruebas
+
+`pytest` completo necesita PostgreSQL 16 local (`docker compose up -d db`) y `TEST_DATABASE_URL` en `backend/.env` (copiarlo de `backend/.env.example`). Las pruebas crean y borran bases `timeledger_test_*`; nunca tocan la de desarrollo. Sin servidor, las pruebas puras pasan y las de integración fallan con un mensaje que lo explica.

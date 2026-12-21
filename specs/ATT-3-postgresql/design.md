@@ -1,7 +1,7 @@
 # Diseño de ATT-3
 
 ## Cambios al contrato del API
-- **¿Rompe el contrato?** No. Ningún endpoint cambia; `/health` y `/api/v1/*` responden igual. Solo cambia el motor de base de datos.
+- **¿Rompe el contrato?** Sí, en un punto: por la decisión D-B, `/api/v1/entities/employees` deja de aceptar y devolver `pay_type`, `hourly_rate`, `monthly_salary`, `pay_cycle` y `annual_leave_days` (commit con `BREAKING CHANGE`; el frontend ya no los usaba desde ATT-2). El resto de los endpoints no cambia.
 
 ## Archivos que cambian
 

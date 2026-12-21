@@ -14,7 +14,7 @@ Cada archivo es un módulo. Cada requerimiento tiene un ID estable (`R-ASI-3`) e
 | ⚠️ | Implementado con un defecto o riesgo conocido (se enlaza al hallazgo `H-xx` de [`../backlog.md`](../backlog.md)) |
 | ❓ | No se pudo verificar con el material del repositorio |
 
-> **Ningún requerimiento tiene prueba automática hoy.** Convertir esta línea base en pruebas es la tarea ATT-3 (antes numerada ATT-2; ese número se usó para Next.js y la revisión LFT). Solo `R-LFT` tiene pruebas. Nada de lo marcado ✅ se ejecutó: el estado significa "la lectura del código lo confirma".
+> **Ningún requerimiento tiene prueba automática hoy.** Convertir esta línea base en pruebas es la tarea ATT-10 (antes ATT-2 y luego ATT-3; esos números se usaron para Next.js y PostgreSQL). Solo `R-LFT` tiene pruebas. Nada de lo marcado ✅ se ejecutó: el estado significa "la lectura del código lo confirma".
 
 ## Módulos
 

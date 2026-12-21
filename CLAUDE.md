@@ -6,7 +6,7 @@ Este repositorio sigue un contrato: `docs/FLUJO_DE_DESARROLLO.md`. Léelo si dud
 Checador de asistencia: registro electrónico de jornada y revisión contra la Ley Federal del Trabajo reformada (vigente desde el 1/01/2027), alimentado por lectores Hikvision. **No calcula nómina ni prenómina** (otro sistema). Documento rector: *Checador de asistencia LFT: requerimientos y arquitectura*. Contexto completo en `docs/ARQUITECTURA.md` y `specs/00-linea-base/`.
 
 ## Stack
-- `backend/`: Python 3.11+ · FastAPI · SQLAlchemy async · SQLite (dev) / PostgreSQL (prod).
+- `backend/`: Python 3.11+ · FastAPI · SQLAlchemy async · PostgreSQL 16 en todos los entornos · esquema solo con migraciones de Alembic (ADR-0008).
 - `frontend/`: Next.js 16 (App Router) · React 19 · TypeScript · Tailwind · shadcn/ui · pnpm.
 - Frontera entre ambos: la API REST (`/api/v1/...`) y su contrato OpenAPI. No hay código compartido.
 

@@ -34,5 +34,5 @@ Solo existe el **extremo de recepción** en este repositorio. No hay código que
 Alias de campos: `emp_no | employeeNo`, `terminal_user_id | userId`, `event_time | time | eventTime`, `event_type | direction`.
 
 ## Notas de diseño
-- La hora se normaliza con `to_naive` (a UTC sin zona) y se guarda con etiqueta UTC (`as_utc`). El motor trata esa hora como "hora de pared"; los lectores deben enviar hora local consistente. Ver H-09.
+- La hora se normaliza con `to_naive` (a UTC sin zona) y se guarda con etiqueta UTC (`as_utc`). El motor trata esa hora como "hora de pared"; los lectores deben enviar hora local consistente. Ver H-09. Desde ATT-3 los filtros por día también llevan esa etiqueta, así que el resultado no depende de la zona horaria del servidor (prueba `test_r5_2_...` con UTC, México y Madrid).
 - `seed_demo_logs` genera 14 días de marcaciones ficticias; solo si no existe ninguna. No está protegido (H-06).

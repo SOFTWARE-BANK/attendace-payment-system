@@ -11,12 +11,14 @@ Documento rector: *Checador de asistencia LFT: requerimientos y arquitectura* (2
 | Tarea | Título | Clase | Estado / depende de |
 |---|---|---|---|
 | **ATT-2** | Frontend en Next.js y revisión de asistencia según la LFT 2027 | Alto | ✅ Hecha (spec en `ATT-2-nextjs-y-revision-lft/`, pendiente de aprobación) |
-| **ATT-3** | Base ejecutable: Docker Compose con PostgreSQL, migración base de Alembic (B-08), `ruff` en verde en todo el backend, `openapi.json` versionado | Alto | — |
+| **ATT-3** | PostgreSQL como única base de datos: Docker Compose, migración base de Alembic (B-08), pruebas y CI sobre PostgreSQL | Alto | ✅ Hecha (spec en `ATT-3-postgresql/`) |
 | **ATT-4** | Registro inalterable: tabla de checadas de solo inserción con ID de evento único (H-01, B-03), sin `PUT`/`DELETE` en `access_logs`, bitácora (B-17) | Alto | ATT-3 |
 | **ATT-5** | Conector Hikvision por ISAPI (B-02) | Alto | ATT-4 y decisiones D-01 a D-03 del documento |
 | **ATT-6** | Autenticación y roles: empleado, supervisor, RH, administrador, con TOTP (B-01, H-07) | Alto | ATT-3 |
 | **ATT-7** | Turnos con tipo de jornada, día de descanso, ventana y tolerancia (B-13) | Alto | ATT-3 y D-05 |
 | **ATT-8** | Exportación del registro de jornada para la STPS en PDF y Excel (REG-04) | Alto | ATT-4 |
+| **ATT-9** | Calidad del backend: `ruff` en verde en todo el código heredado y `openapi.json` versionado con comparación en el CI | Bajo | — |
+| **ATT-10** | Convertir la línea base (`specs/00-linea-base/`) en pruebas automáticas | Bajo | — |
 
 ## 2. Tareas
 
@@ -29,7 +31,7 @@ Documento rector: *Checador de asistencia LFT: requerimientos y arquitectura* (2
 | ~~B-05~~ | ~~Reemplazar `@metagptx/web-sdk`~~ ✅ ATT-2 | Alto | Cliente HTTP propio sobre `fetch`/`axios`; quitar el plugin `atoms()` de Vite; mantener las pantallas igual |
 | B-06 | Consolidar el CRUD genérico | Alto | Nueve routers y servicios casi idénticos → una base genérica; decidir qué entidades se exponen y con qué permisos |
 | B-07 | Proteger herramientas de demostración | Alto | `reset_demo` y `seed_demo_logs` solo con `ENVIRONMENT=dev`; `mock_data` no se carga en producción (H-06) |
-| B-08 | Migración base de Alembic | Alto | Generar una migración inicial desde los modelos actuales y dejar de depender de `create_all` + reparación de columnas |
+| ~~B-08~~ | ~~Migración base de Alembic~~ ✅ ATT-3 | Alto | Generar una migración inicial desde los modelos actuales y dejar de depender de `create_all` + reparación de columnas |
 | B-09 | Idioma (interfaz y datos de ejemplo ya en español desde ATT-2; faltan comentarios y mensajes de los módulos no tocados) | Bajo | Pasar a español comentarios, mensajes de error y datos de ejemplo hoy en coreano; decidir si la interfaz conserva coreano |
 | ~~B-10~~ | ~~Nómina~~ Fuera de alcance: la hace otro sistema (ADR-0007) | — | Nueva spec desde cero: país y reglas laborales, conceptos, periodos, impuestos y cuotas, salida hacia el sistema contable o de nómina real (formato de importación), qué hacer con los campos heredados (`pay_effect`, `deduct_rate`, `hourly_rate`...). Ver ADR-0003 |
 | ~~B-11~~ | ~~Vacaciones por antigüedad~~ Fuera de alcance (ADR-0007) | — | Cálculo de días otorgados por antigüedad y año, acumulación, vencimiento, prima vacacional si aplica |

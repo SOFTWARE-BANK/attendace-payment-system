@@ -84,7 +84,7 @@ jobs:
           cache-dependency-path: backend/requirements-dev.txt
       - run: pip install -r requirements-dev.txt
       - name: Estilo (informativo hasta cerrar ATT-2)
-        # El código heredado aún no pasa ruff. ATT-2 lo limpia; entonces se quita continue-on-error.
+        # El código heredado aún no pasa ruff. ATT-3 lo limpia; entonces se quita continue-on-error.
         continue-on-error: true
         run: ruff check . && ruff format --check .
       - name: Pruebas
@@ -103,7 +103,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
         with:
-          version: 9
+          version: 10
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -111,7 +111,7 @@ jobs:
           cache-dependency-path: frontend/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
-      - run: pnpm exec tsc -p tsconfig.app.json --noEmit
+      - run: pnpm typecheck
       - run: pnpm build
 
   secretos:

@@ -175,6 +175,7 @@ Ver [`backend/.env.example`](backend/.env.example). Nunca subas `.env` al reposi
 - **El backend falla indicando que falta `DATABASE_URL`:** crea `backend/.env` desde `.env.example`.
 - **El frontend no consulta la API:** comprueba que `BACKEND_URL` apunta al backend.
 - **La página de `127.0.0.1:3000` se queda en blanco:** abre http://localhost:3000.
+- **`docker compose up` falla con `authentication required - incorrect username or password`:** Docker tiene guardada una sesión de Docker Hub vencida. La imagen de PostgreSQL es pública: corre `docker logout` y repite.
 - **Revisión LFT dice que no hay parámetros:** la reforma aplica desde 2027; elige una semana de 2027 o posterior.
 - **PowerShell bloquea `pnpm`/`npm`:** usa `pnpm.cmd` o ajusta la política de ejecución.
 

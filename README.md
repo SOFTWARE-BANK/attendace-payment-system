@@ -117,7 +117,9 @@ $env:BACKEND_URL = "http://127.0.0.1:8000"
 pnpm dev --port 3000
 ```
 
-Abre http://127.0.0.1:3000. Next.js reenvía `/api` al backend indicado en `BACKEND_URL`.
+Abre http://localhost:3000 (no `127.0.0.1:3000`: en desarrollo Next.js 16 bloquea sus archivos
+si la dirección no coincide con la que muestra al arrancar, y la página se queda en blanco).
+Next.js reenvía `/api` al backend indicado en `BACKEND_URL`.
 
 ## Prueba rápida con datos de demostración
 
@@ -172,6 +174,7 @@ Ver [`backend/.env.example`](backend/.env.example). Nunca subas `.env` al reposi
 
 - **El backend falla indicando que falta `DATABASE_URL`:** crea `backend/.env` desde `.env.example`.
 - **El frontend no consulta la API:** comprueba que `BACKEND_URL` apunta al backend.
+- **La página de `127.0.0.1:3000` se queda en blanco:** abre http://localhost:3000.
 - **Revisión LFT dice que no hay parámetros:** la reforma aplica desde 2027; elige una semana de 2027 o posterior.
 - **PowerShell bloquea `pnpm`/`npm`:** usa `pnpm.cmd` o ajusta la política de ejecución.
 
